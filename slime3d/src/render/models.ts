@@ -14,7 +14,7 @@ const FILES = {
   dragon: 'monsters/Dragon_Evolved.gltf',
   minion: 'kaykit/Skeleton_Minion.glb',
   warrior: 'kaykit/Skeleton_Warrior.glb',
-  mage: 'kaykit/Mage.glb',
+  rogue: 'kaykit/Rogue_Hooded.glb',
   animGeneral: 'kaykit/Rig_Medium_General.glb',
   animMove: 'kaykit/Rig_Medium_MovementBasic.glb',
 } as const;
@@ -41,7 +41,7 @@ export async function preloadModels(onProgress: (k: number) => void): Promise<vo
   }));
   // KayKit characters ship without clips: they share one skeleton with the animation rigs.
   const shared = [...(cache.get('animGeneral')?.clips ?? []), ...(cache.get('animMove')?.clips ?? [])];
-  for (const k of ['minion', 'warrior', 'mage'] as const) {
+  for (const k of ['minion', 'warrior', 'rogue'] as const) {
     const m = cache.get(k);
     if (m && m.clips.length === 0) m.clips = shared;
   }
@@ -93,6 +93,9 @@ export class Model {
   readonly obj: THREE.Group;
   readonly mixer: THREE.AnimationMixer;
   readonly height: number;
+  /** World units per model unit. */
+  readonly unit: number;
+  private readonly inner: THREE.Group;
   private readonly actions = new Map<string, THREE.AnimationAction>();
   private readonly mats: THREE.MeshStandardMaterial[] = [];
   private readonly baseEmissive: THREE.Color[] = [];
@@ -105,6 +108,8 @@ export class Model {
     this.obj = new THREE.Group();
     const inner = cloneSkinned(src.scene) as THREE.Group;
     const s = height / Math.max(1e-3, src.size.y);
+    this.unit = s;
+    this.inner = inner;
     inner.scale.setScalar(s);
     inner.position.y = -src.minY * s;
     this.obj.add(inner);
@@ -143,6 +148,28 @@ export class Model {
       this.loop?.reset().fadeIn(0.15).play();
     });
     this.setLoop('idle');
+  }
+
+  /** Box of a named part, in this model's space (world units, feet at 0, +z forward). */
+  box(name: string): THREE.Box3 | null {
+    const o = this.inner.getObjectByName(name);
+    if (!o) return null;
+    this.obj.updateMatrixWorld(true);
+    const inv = this.obj.matrixWorld.clone().invert();
+    return new THREE.Box3().setFromObject(o).applyMatrix4(inv);
+  }
+
+  hide(name: string): void { const o = this.inner.getObjectByName(name); if (o) o.visible = false; }
+
+  /** Pin `o` to a bone at model-space point p, world-aligned in the rest pose; it then follows the bone. */
+  attach(boneName: string, o: THREE.Object3D, p: THREE.Vector3): void {
+    const bone = this.inner.getObjectByName(boneName);
+    if (!bone) { o.position.copy(p); this.obj.add(o); return; }
+    this.obj.updateMatrixWorld(true);
+    const m = bone.matrixWorld.clone().invert().multiply(this.obj.matrixWorld)
+      .multiply(new THREE.Matrix4().compose(p, o.quaternion, o.scale));
+    m.decompose(o.position, o.quaternion, o.scale);
+    bone.add(o);
   }
 
   has(role: string): boolean { return this.actions.has(role); }

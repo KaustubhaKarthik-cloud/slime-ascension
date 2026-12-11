@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { PLAYER, SEED, JUICE, MOVE } from '../config';
 import { SlimeMesh, STAGE_RADII } from '../meshes/slime';
-import { Humanoid, type Air } from '../meshes/humanoid';
+import { makeBody, type Body, type Air } from '../meshes/humanoid';
 import type { Species } from '../data/enemies';
 import type { RunState } from '../systems/state';
 import type { ZoneDef } from '../data/zones';
@@ -23,7 +23,7 @@ export class Player {
   readonly slime = new SlimeMesh();
   /** Holds whichever body is active; position = feet. */
   readonly root = new THREE.Group();
-  private human: Humanoid | null = null;
+  private human: Body | null = null;
   x: number;
   y: number;
   h = 0;
@@ -63,13 +63,13 @@ export class Player {
   get canFly(): boolean { return this.s.stage >= 3; }
   /** Where prey dissolves: inside the slime, or the humanoid's chest. */
   get inner(): THREE.Group { return this.human ? this.human.inner : this.slime.inner; }
-  get body(): Humanoid | null { return this.human; }
+  get body(): Body | null { return this.human; }
 
   setStage(stage: 1 | 2 | 3 | 4): void {
     this.slime.setStage(stage);
     if (stage >= 3) {
       if (this.human) this.root.remove(this.human.root);
-      this.human = new Humanoid(stage as 3 | 4);
+      this.human = makeBody(stage as 3 | 4);
       this.root.add(this.human.root);
       this.slime.root.visible = false;
     } else {

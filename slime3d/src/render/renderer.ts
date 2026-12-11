@@ -13,8 +13,8 @@ export const STAGE_CAMERA: Record<number, { dist: number; lift: number }> = {
   0: { dist: 55, lift: 14 },     // opening close-up
   1: { dist: 120, lift: 22 },
   2: { dist: 150, lift: 30 },
-  3: { dist: 190, lift: 60 },    // humanoid
-  4: { dist: 240, lift: 80 },
+  3: { dist: 140, lift: 42 },    // humanoid
+  4: { dist: 175, lift: 55 },
   5: { dist: 1100, lift: 380 },  // ending pull-out over the town
 };
 

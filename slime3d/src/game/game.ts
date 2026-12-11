@@ -284,7 +284,9 @@ export class Game {
     const input = this.input;
     if (this.started && !this.paused) {
       const m = input.takeMouse();
-      if (this.cinematicMs <= 0) cam.turn(m.x, m.y);
+      const tk = input.turnKeys();
+      const px = realMs * 1.1 / Math.max(0.2, cam.sensitivity); // ~2.4 rad/s at any sensitivity
+      if (this.cinematicMs <= 0) cam.turn(m.x + tk.x * px, m.y + tk.y * px * 0.6);
     } else input.takeMouse();
     if (!this.paused) {
       const live = this.started && !this.leaving;

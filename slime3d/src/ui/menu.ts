@@ -17,6 +17,7 @@ const CONTROLS = `
   <div class="ctl">
     <div><kbd>W A S D</kbd></div><div>Move (relative to the camera)</div>
     <div><kbd>Mouse</kbd></div><div>Look around</div>
+    <div><kbd>Arrow keys</kbd></div><div>Turn the camera (handy on a laptop touchpad)</div>
     <div><kbd>Left click</kbd> / <kbd>J</kbd></div><div>Attack with the selected skill</div>
     <div><kbd>Right click</kbd> / <kbd>E</kbd></div><div>Gulp (items, weakened monsters), talk</div>
     <div><kbd>Q</kbd></div><div>Name a goblin or ogre (costs mana)</div>

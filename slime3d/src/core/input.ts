@@ -34,6 +34,8 @@ export class Input {
     window.addEventListener('contextmenu', (e) => e.preventDefault());
     window.addEventListener('mousemove', (e) => {
       if (!this.locked) return;
+      // Browsers occasionally report one huge bogus jump (lock start, focus change): drop it.
+      if (Math.abs(e.movementX) > 350 || Math.abs(e.movementY) > 350) return;
       this.mdx += e.movementX;
       this.mdy += e.movementY;
     });
@@ -44,10 +46,18 @@ export class Input {
 
   lock(): void {
     if (this.locked) return;
+    // Raw (unaccelerated) input where supported: smooth, never stalls at the screen edge.
+    const plain = (): void => {
+      try {
+        const p = this.canvas.requestPointerLock() as unknown as Promise<void> | undefined;
+        p?.catch?.(() => undefined);
+      } catch { /* headless / unsupported: keyboard still works */ }
+    };
     try {
-      const p = this.canvas.requestPointerLock() as unknown as Promise<void> | undefined;
-      p?.catch?.(() => undefined);
-    } catch { /* headless / unsupported: keyboard still works */ }
+      const req = this.canvas.requestPointerLock as unknown as (o?: { unadjustedMovement?: boolean }) => Promise<void> | undefined;
+      const p = req.call(this.canvas, { unadjustedMovement: true });
+      if (p && typeof p.catch === 'function') p.catch(() => { if (!this.locked) plain(); });
+    } catch { plain(); }
   }
 
   unlock(): void { if (this.locked) document.exitPointerLock(); }
@@ -76,8 +86,16 @@ export class Input {
   private ax = { x: 0, y: 0 };
   /** x = strafe right, y = forward. */
   axis(): { x: number; y: number } {
-    this.ax.x = (this.isDown('KeyD', 'ArrowRight') ? 1 : 0) - (this.isDown('KeyA', 'ArrowLeft') ? 1 : 0);
-    this.ax.y = (this.isDown('KeyW', 'ArrowUp') ? 1 : 0) - (this.isDown('KeyS', 'ArrowDown') ? 1 : 0);
+    this.ax.x = (this.isDown('KeyD') ? 1 : 0) - (this.isDown('KeyA') ? 1 : 0);
+    this.ax.y = (this.isDown('KeyW') ? 1 : 0) - (this.isDown('KeyS') ? 1 : 0);
     return this.ax;
+  }
+
+  private tk = { x: 0, y: 0 };
+  /** Arrow keys turn the camera (works even when a laptop touchpad is muted while typing). */
+  turnKeys(): { x: number; y: number } {
+    this.tk.x = (this.isDown('ArrowRight') ? 1 : 0) - (this.isDown('ArrowLeft') ? 1 : 0);
+    this.tk.y = (this.isDown('ArrowDown') ? 1 : 0) - (this.isDown('ArrowUp') ? 1 : 0);
+    return this.tk;
   }
 }

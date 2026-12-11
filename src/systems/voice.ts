@@ -17,11 +17,11 @@ export class Voice {
   private charAcc = 0;
 
   constructor(scene: Phaser.Scene, bus: Phaser.Events.EventEmitter) {
-    this.box = scene.add.rectangle(480, 590, 620, 44, 0x0b0d14, 0.78)
+    this.box = scene.add.rectangle(472, 592, 480, 52, 0x0b0d14, 0.78)
       .setStrokeStyle(1, 0x7ed6f2, 0.5).setScrollFactor(0).setDepth(1000).setVisible(false);
-    this.text = scene.add.text(480, 590, '', {
+    this.text = scene.add.text(472, 592, '', {
       fontFamily: 'Georgia, serif', fontSize: '17px', color: '#e8f6ff', align: 'center',
-      wordWrap: { width: 600 },
+      wordWrap: { width: 460 },
     }).setOrigin(0.5).setScrollFactor(0).setDepth(1001);
     bus.on('say', (key: LineKey, index = 0) => this.say(LINES[key][index] ?? LINES[key][0]));
   }

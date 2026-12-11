@@ -66,8 +66,8 @@ export class GameScene extends Phaser.Scene {
       (z.body as Phaser.Physics.Arcade.StaticBody).setCircle(r);
       if (it.kind === 'crystal') {
         const glow = this.add.image(it.x, it.y, 'glow').setTint(0x6fd3ff).setBlendMode(Phaser.BlendModes.ADD)
-          .setScale(it.size / 22).setDepth(5).setAlpha(0.4);
-        this.tweens.add({ targets: glow, alpha: 0.9, duration: 1200 + (it.x % 7) * 120, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
+          .setScale(it.size / 34).setDepth(5).setAlpha(0.25);
+        this.tweens.add({ targets: glow, alpha: 0.6, duration: 1200 + (it.x % 7) * 120, yoyo: true, repeat: -1, ease: 'Sine.InOut' });
       }
     }
 

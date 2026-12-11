@@ -144,7 +144,7 @@ export class Skills {
     fx.play(0, 0, BIG_GULP_SPEC.totalMs, (g, p) => drawBigGulpDome(g, p), player.sprite, 520);
     player.gulpStretch(BIG_GULP_SPEC.totalMs);
     scene.time.delayedCall(BIG_GULP_SPEC.expandMs, () => {
-      const view = scene.cameras.main.worldView;
+      const view = Phaser.Geom.Rectangle.Inflate(Phaser.Geom.Rectangle.Clone(scene.cameras.main.worldView), 240, 240);
       for (const e of [...enemies.list]) {
         if (!e.active || e.captured || !view.contains(e.x, e.y)) continue;
         enemies.capture(e);

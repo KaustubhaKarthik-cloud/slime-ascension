@@ -107,6 +107,7 @@ export class Enemies {
 
   /** Humans die normally: mana + souls, then gone (or respawn rules). */
   kill(e: Enemy): void {
+    if (!e.active) return;
     const stats = ENEMIES[e.species];
     addMana(this.s, stats.mana);
     this.s.stats.souls += stats.souls;

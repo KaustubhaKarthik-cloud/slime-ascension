@@ -79,7 +79,7 @@ export const ZONES: Record<1 | 2 | 3, ZoneDef> = {
       { text: 'Reach the Old Dragon, press E at the barrier', stat: 'named', target: 1 },
       { text: 'Leave the cave through the light', stat: 'exited', target: 1 },
     ],
-    dragon: { x: 1440, y: 600, barrierX: 1300 },
+    dragon: { x: 1540, y: 600, barrierX: 1300 }, // head (1.3r west of x) stays behind the barrier
     exit: { x: 1190, y: 300 },
   },
   2: {

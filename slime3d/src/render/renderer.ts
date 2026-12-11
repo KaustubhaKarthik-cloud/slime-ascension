@@ -14,6 +14,7 @@ const GRADE = {
     void main() {
       vec4 t = texture2D(tDiffuse, vUv);
       vec3 c = t.rgb;
+      if (any(isnan(c)) || any(isinf(c))) c = vec3(0.0);
       float l = dot(c, vec3(0.299, 0.587, 0.114));
       c = mix(vec3(l), c, uSat);
       c = (c - 0.5) * uContrast + 0.5;

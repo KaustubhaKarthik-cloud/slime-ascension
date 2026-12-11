@@ -156,7 +156,7 @@ export class Player {
           this.fx.burst(this.x, this.y, 0xd8e8ff, 8, 120, 380, 2.4, 2, 1.1, 0.2);
           this.fx.shake(0.12);
           if (!this.human) {
-            this.stretch = 0.5;
+            this.stretch = -0.55; // squash on landing (design sheet)
             this.clock.tween<Player>(this, { to: { stretch: 0 }, ms: 220 });
           }
         }

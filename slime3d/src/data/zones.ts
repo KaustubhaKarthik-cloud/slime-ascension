@@ -75,7 +75,7 @@ export const ZONES: Record<1 | 2 | 3, ZoneDef> = {
     neutrals: [],
     objectives: [
       { text: 'Gulp 3 items (E)', stat: 'items', target: 3 },
-      { text: 'Weaken and gulp a cave lizard', stat: 'waterBlade', target: 1 },
+      { text: 'Weaken and gulp a cave frog', stat: 'waterBlade', target: 1 },
       { text: 'Reach the Old Dragon, press E at the barrier', stat: 'named', target: 1 },
       { text: 'The gate has opened: leave the crater (north)', stat: 'exited', target: 1 },
     ],
@@ -119,9 +119,9 @@ export const ZONES: Record<1 | 2 | 3, ZoneDef> = {
       { kind: 'ogre', x: 1160, y: 440 },
     ],
     objectives: [
-      { text: 'Beat and gulp the wolf pack leader (NW)', stat: 'leader', target: 1 },
+      { text: 'Beat and gulp the flame beast alpha (NW)', stat: 'leader', target: 1 },
       { text: 'Name 3 goblins to found the village (Q)', stat: 'goblins', target: 3 },
-      { text: 'Gulp the storm eagle in the highlands (NE)', stat: 'eagle', target: 1 },
+      { text: 'Gulp the storm wisp in the highlands (NE)', stat: 'eagle', target: 1 },
       { text: 'Name the ogre (Q, 200 mana)', stat: 'ogre', target: 1 },
       { text: 'Reach 800 lifetime mana', stat: 'lifetimeMana', target: 800 },
       { text: 'Return to Dewdrop, the village', stat: 'returned', target: 1 },

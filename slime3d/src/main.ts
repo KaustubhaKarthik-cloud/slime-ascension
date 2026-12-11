@@ -43,7 +43,7 @@ function newRunGame(): void {
 }
 
 const menu = new Menu(ui.root, {
-  play: () => { if (!game) return; input.enabled = true; game.start(); input.lock(); },
+  play: (ch) => { if (!game) return; input.enabled = true; game.startAt(ch); input.lock(); },
   resume: () => { input.enabled = true; game?.setPaused(false); input.lock(); },
   quit: () => { newRunGame(); input.enabled = false; },
   apply,

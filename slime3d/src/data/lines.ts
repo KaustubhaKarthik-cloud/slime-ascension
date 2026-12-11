@@ -14,8 +14,8 @@ export const LINES = {
     "You are small and weak in the Sealed Cave, but not finished.",
     // 2. First glowing herb
     "Press E near the glowing herb to gulp it.",
-    // 3. First cave lizard
-    "Lizard ahead: click to bump it weak, then gulp it with E. Kill it and you only get mana.",
+    // 3. First cave frog
+    "A cave frog: click to bump it weak, then gulp it with E. Kill it and you only get mana.",
     // 4. The Old Dragon
     "Something ancient sleeps behind the barrier; approach it.",
   ],
@@ -26,10 +26,10 @@ export const LINES = {
     "Light, green and open: the forest brings new monsters.",
     // 2. First goblin seen
     "Press Q near a goblin to name it for 50 mana and gain a follower.",
-    // 3. First flame wolf seen
+    // 3. First flame beast seen
     "Fast and burning: weaken it with four Water Blades, then gulp it.",
     // 4. Entering the highlands corner
-    "The air is different here; a storm eagle hunts above.",
+    "The air is different here; a storm wisp hunts above.",
   ],
 
   // ---------------------------------------------------------------- Zone 3
@@ -76,11 +76,11 @@ export const LINES = {
   naming_Boulder: ["Boulder is named; an ogre joining is a greater thing."],
 
   // ---------------------------------------------------------------- Death advice
-  death_spider: ["Spiders are slow; do not stand still, keep moving."],
-  death_lizard: ["Never fight a lizard at full health; weaken it first."],
-  death_wolf: ["Flame wolves are fast; use Sticky Thread before they reach you."],
+  death_spider: ["The cave horror is slow; do not stand still, keep moving."],
+  death_lizard: ["Never fight a frog at full health; weaken it first."],
+  death_wolf: ["Flame beasts are fast; use Sticky Thread before they reach you."],
   death_leader: ["Do not trade hits with a boss; use Lightning Strike or Fire Breath."],
-  death_eagle: ["The storm eagle is the fastest here; hit it from range."],
+  death_eagle: ["The storm wisp is the fastest here; hit it from range."],
   death_soldier: ["Soldiers die normally and cannot be gulped; kill them outright."],
   death_captain: ["The captain is worth 10 souls; face him with Big Gulp or followers."],
 
@@ -115,7 +115,7 @@ export const LINES = {
   ],
 
   // ---------------------------------------------------------------- Objectives
-  objective_zone1: ["Gulp 3 items, then gulp the cave lizard."],
+  objective_zone1: ["Gulp 3 items, then gulp the cave frog."],
   objective_zone2: ["Name 3 goblins to found the village."],
   objective_zone3: ["Defend Dewdrop — 30 souls to awaken."],
 

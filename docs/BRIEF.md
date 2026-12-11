@@ -2,78 +2,160 @@
 
 **Team T1 · Game Jam Hyderabad 2026 · Theme: SMALL BEGINNINGS**
 
-A top-down 2D action game for the browser. You start as the weakest monster alive, a tiny slime in a sealed cave, and you leave as a True Demon Lord. A full run takes 6 to 8 minutes.
+> Start as nothing. Eat to grow. End as a legend.
 
-![Start screen](screenshots/01-start.png)
+A third-person 3D action game in the browser. You start as the weakest creature alive, a tiny slime in a sealed cave. You eat monsters to steal their powers, name creatures to build an army and a village, and evolve into a winged Demon Lord who swallows a whole army. A full run takes about 8 minutes; the Chapter Select jumps straight to any chapter.
 
-## What the game is
+![The Sealed Cave](screenshots/3d-cave.png)
 
-Your first meal is one glowing herb, and The Voice says *"A small beginning."* From there you gulp weakened monsters to steal their skills. You spend mana to give wild goblins names, and each name turns one into a loyal follower. Your village grows from a campfire into a town, and when a human army attacks at dusk, the slime that once ate a herb swallows the whole army in one Big Gulp.
+## Team and roles
 
-The core loop is **move, weaken, gulp, grow**, and then **name, evolve, defend**.
-
-The game has four evolutions, and each one changes how the slime feels to play:
-
-| Stage | How you get it | How it should feel |
-|---|---|---|
-| Slime | The start | Tiny, cute, harmless. You feel small. |
-| Named Slime | The Old Dragon names you | A leaf sprout appears. You feel chosen. |
-| Demon Lord Seed | 800 lifetime mana | Bigger, with a dark aura and 15% more speed. You feel dangerous. |
-| True Demon Lord | 30 souls from the army | Wings, a crown, gold light and Big Gulp. You feel like a legend. |
-
-![Named Slime](screenshots/07-named.png)
-
-## How to play
-
-| Key | Action |
+| Name | Role |
 |---|---|
-| WASD / Arrow keys | Move |
-| Space / J | Attack with the selected skill. Before you own any skill, this is a body bump. |
-| E / K | Gulp a weakened monster or an item |
-| Q / L | Name a wild monster (goblin 50 mana, ogre 200) |
-| 1 to 4 | Select a skill |
-| P / Esc | Pause |
-| R | Play again (on the ending screen) |
+| _(fill in)_ | Design, direction, playtesting |
+| _(fill in)_ | Development (TypeScript / Three.js) |
+| _(fill in)_ | Art direction, presentation |
 
-**Gulping.** A monster at 30% HP or less is weakened: it flashes white and moves at half speed. Gulpable monsters never drop below 1 HP, so you can't lose a skill by hitting too hard. Gulping a species for the first time grants its skill. Gulping it again gives mana and heals 8 HP. Herbs and crystals can be gulped at any time for mana.
+## Overview
 
-**Skills.** Each skill comes from gulping one monster:
-
-| Skill | Gulp this | What it does |
-|---|---|---|
-| Water Blade | Cave lizard | A fast blade that flies straight ahead |
-| Sticky Thread | Cave spider | A cone that slows enemies by 45% |
-| Fire Breath | Flame wolf | A short cone of heavy damage |
-| Lightning Strike | Storm eagle | Hits the nearest enemy, with a long cooldown |
-| Big Gulp | (the finale) | Unlocked at the Awakening. Swallows everything on screen. |
-
-**Followers.** Each named monster follows you and shoots the nearest enemy. You can lead up to 5. Your village grows with every name: a camp, then a village, then a town.
-
-**Death.** There is no game over. The slime pops into droplets and reforms at the village (or at the cave entrance in Zone 1), losing 10% of its current mana. Followers, souls and wave progress are kept.
-
-**The zones:**
-1. **The Sealed Cave** (under 2 minutes). Gulp 3 items, gulp a cave lizard for Water Blade, then wake the Old Dragon behind the barrier to receive your name.
-2. **The Goblin Forest** (3 to 4 minutes). Gulp the wolf pack leader and name 3 goblins to found the village. Then go to the orange highlands corner, gulp the storm eagle, name the ogre and reach 800 lifetime mana.
-3. **The Defence of Dewdrop** (about 2 minutes). Survive two waves of soldiers and a captain, which gives you 30 souls. That triggers the Awakening, and wave 3 is yours to delete with Big Gulp.
-
-![The village grows](screenshots/09-village.png)
+- **Genre:** third-person action with growth and evolution, in one seamless open world.
+- **Platform:** desktop browser (Chrome or Edge), keyboard and mouse.
+- **Core loop:** move → weaken → **gulp** → gain a power → grow. Then **name** → **evolve** → **defend**.
+- **Why play it:**
+  - You can see your power grow minute by minute.
+  - Every monster is a power you can steal.
+  - Your followers and village grow because of you.
+  - The slime that ate one herb ends the game flying over the world as a Demon Lord.
 
 ## The theme: small beginnings
 
-Each big thing in the game starts from a small one:
+Each big thing in the game grows from a small one, and you play that growth instead of reading it:
 
-> **1 herb → first skill → first named goblin → village → Demon Lord**
+> **1 herb → first stolen power → first named follower → a village → Demon Lord**
 
-The ending screen shows this chain from your own run: the skill you gulped first, the goblin you named first, and the total mana you gathered. The opening is deliberately small: a 14-pixel slime in a dark cave, one herb, one line from The Voice. The slime's size, its colours, the village and The Voice's tone all grow from that start, so by the finale the slime that ate a herb is standing in a town it built.
+- **The opening is deliberately tiny:**
+  - A palm-sized slime in a pitch-dark cave.
+  - One glowing herb.
+  - One line from The Voice.
+- **Everything grows from that start:**
+  - Your body, through four evolutions.
+  - The camera, which pulls back as you grow.
+  - Your followers.
+  - The village: campfire, then camp, then village, then town.
+  - Who chases whom: enemies that hunted you start to flee.
+- **Leaving the cave is the turning point:** the dragon names you, the rock gate crumbles, and you walk out of the dark. The camera rises over the whole world above.
+- **The ending replays your own chain:** your first power, your first name and your total mana.
 
-![The Awakening](screenshots/17-wave3.png)
-![Big Gulp](screenshots/18-biggulp.png)
-![The ending chain](screenshots/19-end.png)
+| Stage | How you reach it | How it feels |
+|---|---|---|
+| Slime | The start | Tiny and fragile. A lizard is a threat. |
+| Named Slime | The Old Dragon names you | Chosen. Double jump. |
+| Demon Lord Seed | 800 lifetime mana | A hooded jelly figure with glowing eyes and wings. Flight. |
+| True Demon Lord | 30 souls from the army | Horn crown, great wings, gold core. Big Gulp. |
 
-## How it is made
+## Gameplay and controls
 
-- Built with Phaser 3, TypeScript and Vite, using arcade physics at 960x640.
-- **No external assets.** Every slime, monster, tree, hut and effect is drawn in code with Phaser Graphics and baked into textures once at boot. Every sound is a WebAudio synth bleep.
-- Content lives in data tables: enemies, zones, Voice lines and the frozen tuning in `src/config.ts`. Systems talk to each other through one event bus.
+| Input | Action |
+|---|---|
+| WASD | Move (Shift to sprint) |
+| Mouse | Look (click the game to capture the mouse) |
+| Left click / J | Attack: body bump, a selected skill, or a punch combo in the evolved forms |
+| Right click / E / K | Gulp a weakened monster or an item |
+| Q / L | Name a creature (goblin 50 mana, ogre 200) |
+| Space | Jump (double jump once named). Double-tap Space to fly (Demon Lord forms); Space / Ctrl to rise and fall |
+| 1 to 4 | Select a skill |
+| R | Big Gulp (finale) |
+| V | Switch between first and third person |
+| Esc / P | Pause menu: settings, controls, quit |
 
-**Run:** `npm install`, then `npm run dev`. **Build:** `npm run build`, which outputs to `dist/` and runs from any folder.
+- **Gulping:** a monster at 30% HP or less is weakened and can be gulped.
+  - The first gulp of a species steals its power. Later gulps give mana and heal you.
+  - Any monster can also simply be killed for mana.
+- **Stolen powers:**
+
+  | Power | Taken from |
+  |---|---|
+  | Water Blade | Cave frog |
+  | Sticky Thread | Cave horror |
+  | Fire Breath | Flame beast |
+  | Lightning Strike | Storm wisp |
+
+- **Followers:** each named creature follows you and fights. Every name grows the village.
+- **Death:** there is no game over. You reform at the village and lose 10% of your mana.
+- **Chapters:**
+  1. **The Sealed Cave:** eat three items, steal Water Blade, wake the Old Dragon.
+  2. **The World Above:** gulp the flame beast alpha, name goblins, found the village, take the highlands' storm power, reach the Seed form.
+  3. **Demon Lord at Dusk:** the human army marches on your village under a blood-red sky. Survive, awaken, and Big Gulp the final wave.
+
+## Development
+
+- **Stack:** Three.js (WebGL 2), TypeScript (strict) and Vite. No game engine.
+- **World:** one seamless 6 × 6 km heightfield generated from seeded noise. It holds:
+  - the crater cave with a real rock roof and stalactites
+  - forest, highlands, a lake and the village
+- **Rendering:**
+  - Sky-based image lighting and a soft-shadowed sun that follows the player.
+  - Lighting that blends from daylight to cave darkness, where the slime's own glow is the key light.
+  - HDR bloom, then a dark-fantasy colour grade and vignette.
+  - Chunked GPU instancing for thousands of trees, rocks and grass.
+  - Quality setting with an automatic low-quality fallback.
+- **Characters:**
+  - The slime is our own procedural model: a jelly shader with wobble, clearcoat and squash and stretch.
+  - Monsters, the Demon Lord body, goblins, ogre and dragon are rigged CC0 models, restyled in-engine:
+    - dark tints
+    - a coloured fresnel rim glow per species
+    - glowing eyes, horns, a gold core and wings we attach to their bones
+    - hit, wind-up and weakened tint flashes
+  - Their animations (idle, run, attack, hit, death) are driven by game events.
+- **Game feel:**
+  - Trauma camera shake and hit-stop.
+  - Damage numbers and particle bursts.
+  - Slow motion and a shockwave when you steal a new power.
+- **Audio:** every sound and the adaptive music are synthesised at runtime with WebAudio.
+- **Structure:**
+  - Systems talk through one event bus.
+  - Content lives in data tables (enemies, zones, Voice lines, tuning).
+
+**Run:** `cd slime3d`, `npm install`, `npm run dev`.
+**Build:** `npm run build`, which outputs to `slime3d/dist/` and runs from any folder.
+
+## External resources
+
+All third-party assets are CC0 (public domain). We credit them anyway, here and in the in-game Credits:
+
+| Asset | Author | Used for | Licence |
+|---|---|---|---|
+| Ultimate Monsters | Quaternius (quaternius.com) | Cave horror, cave frog, flame beasts, storm wisp, goblins, ogre, Old Dragon | CC0 |
+| Ultimate Stylized Nature | Quaternius | Forest trees, dead trees, bushes | CC0 |
+| KayKit Adventurers 2.0 (free) | Kay Lousberg (kaylousberg.itch.io) | Demon Lord body (Rogue, hooded), shared character animations | CC0 |
+| KayKit Skeletons 1.1 (free) | Kay Lousberg | Soldiers and captain | CC0 |
+| Three.js | three.js authors | Rendering library | MIT |
+
+Everything else is made in code: the slime, terrain, cave, sky, effects, UI, sounds and music.
+
+## AI disclosure
+
+We used **Claude (Anthropic), through Claude Code**, as a coding assistant. It helped with:
+- implementation, refactoring and debugging of the TypeScript and Three.js code
+- shader snippets
+- headless test scripts
+- drafting this document
+
+The game concept, design decisions, art direction and asset choices were made by the team, and we reviewed and playtested every change. No AI-generated images, models, music or voice are used in the game.
+
+## Build status
+
+- **Complete and playable** from the main menu to the ending, with Chapter Select.
+- **Tested:** strict TypeScript build passes; scripted headless playthroughs check every chapter.
+- **Best experience:** a desktop browser with a dedicated GPU, using the High quality setting. The Low setting turns off shadows and post effects for integrated graphics.
+- **Known limitations:**
+  - Keyboard and mouse only; no gamepad.
+  - The first load fetches about 15 MB of models.
+
+## Screenshots
+
+![The Sealed Cave: looking up at the roof](screenshots/3d-cave-roof.png)
+![A stolen power](screenshots/3d-gulp.png)
+![The World Above](screenshots/3d-forest.png)
+![The Demon Lord](screenshots/3d-demonlord.png)
+![Dusk: the army arrives](screenshots/3d-dusk.png)

@@ -30,6 +30,8 @@ const CHAPTER_SUB = ['', 'Chapter 1', 'Chapter 2', 'The Finale'];
  * One run in one seamless open world. Chapters (the old zones) only swap the objective list,
  * the respawn point, music and light: the world is never reloaded.
  */
+const REVEAL_MS = 6500;
+
 export class Game {
   readonly c: Ctx;
   readonly skills: Skills;
@@ -44,6 +46,8 @@ export class Game {
   leaving = false;
   private orbit = 0;
   private cinematicMs = 0;
+  /** Leaving the cave: a crane shot rises over the world above, then settles back. */
+  private revealMs = 0;
   private disposed = false;
 
   constructor(r: Renderer, private ui: Ui, s: RunState, private input: Input, cam: CameraRig,
@@ -105,6 +109,46 @@ export class Game {
     this.chapterIntro();
   }
 
+  /**
+   * Chapter select: start at chapter n with the state a full run would have by then
+   * (cave items, dragon named, gate open; for III also the forest skills and the seed form).
+   */
+  startAt(n: 1 | 2 | 3): void {
+    if (n === 1 || this.started) return this.start();
+    const c = this.c;
+    const { s, player } = c;
+    this.started = true;
+    player.frozen = false;
+    this.ui.showHud(true);
+    Object.assign(s.stats, { items: 3, waterBlade: 1, named: 1, exited: 1 });
+    s.skills = ['waterBlade', 'stickyThread'];
+    s.gulped = ['lizard', 'spider'];
+    s.firstSkill = 'Water Blade';
+    for (const m of c.world.openGate()) m.parent?.remove(m);
+    let x = CHAPTERS[1].exit!.x;
+    let y = CHAPTERS[1].exit!.y;
+    let stage: 2 | 3 = 2;
+    if (n === 3) {
+      Object.assign(s.stats, { leader: 1, eagle: 1, goblins: 3, ogre: 1, lifetimeMana: 900 });
+      s.skills.push('fireBreath', 'lightningStrike');
+      s.gulped.push('flameWolf', 'packLeader', 'stormEagle');
+      s.bossesDone.push('packLeader', 'stormEagle');
+      s.mana = 300;
+      stage = 3;
+      x = VILLAGE_C.x;
+      y = VILLAGE_C.y + 260;
+    }
+    s.stage = stage;
+    player.setStage(stage);
+    Object.assign(c.r.rig, STAGE_CAMERA[stage]);
+    player.x = x;
+    player.y = y;
+    player.h = ground(x, y);
+    player.sync();
+    s.zone = (n - 1) as 1 | 2;
+    this.nextChapter();
+  }
+
   private chapterIntro(): void {
     const { ui, zone } = this.c;
     ui.showBanner(zone.name, CHAPTER_SUB[zone.id]);
@@ -128,7 +172,7 @@ export class Game {
       c.player.setZone(c.zone);
       c.enemies.setZone(c.zone);
       this.objectives = new Objectives(c);
-      if (s.zone === 2) music.play('forest');
+      if (s.zone === 2) { music.play('forest'); this.revealMs = REVEAL_MS; }
       else this.beginDusk();
       this.chapterIntro();
     });
@@ -267,6 +311,12 @@ export class Game {
       // Menu: a slow flyover of the whole world.
       this.orbit += realMs * 0.00004;
       cam.orbit(2600, ground(2600, 3600), 3600, 2300, 1100, this.orbit);
+    } else if (this.revealMs > 0) {
+      this.revealMs -= realMs;
+      const t = 1 - Math.max(0, this.revealMs) / REVEAL_MS;
+      const k = Math.sin(Math.PI * Math.min(1, t * 1.15)) ** 2;
+      cam.orbit(player.x, player.h + player.height * 0.5, player.y, r.rig.dist + k * 1100, r.rig.lift + k * 650, cam.yaw + t * 0.9);
+      if (this.revealMs <= 0) cam.update(player.x, player.y, player.h, eye, realMs, true);
     } else if (this.cinematicMs > 0) {
       this.cinematicMs -= realMs;
       this.orbit += realMs * 0.0006;

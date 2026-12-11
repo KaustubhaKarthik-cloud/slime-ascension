@@ -184,8 +184,19 @@ export class Gulp {
       if (!s.firstSkill) s.firstSkill = SKILL_NAMES[skill];
       ui.say(`skill_${skill}`, 0);
       ui.showBanner(SKILL_NAMES[skill], `Skill acquired  ·  key ${s.selected + 1}`, '#9fe8ff');
-      fx.burst(player.x, player.y, 0x9fe8ff, 16, 200, 700, 3, 20);
+      // New power: the big moment. Slow-mo, a shockwave, a spiral of light rising off the body.
+      fx.burst(player.x, player.y, 0x9fe8ff, 34, 260, 900, 3.4, 20);
+      fx.ring(player.x, player.y, 0x9fe8ff, player.radius * 9, 900, 2.4);
+      fx.ring(player.x, player.y, 0xffd166, player.radius * 5, 700, 2);
+      for (let i = 0; i < 24; i++) {
+        const a = (i / 24) * Math.PI * 4;
+        const rr = player.radius * 1.6;
+        fx.emit(player.x + Math.cos(a) * rr, 4 + i * 3, player.y + Math.sin(a) * rr, -Math.sin(a) * 60, 90 + i * 4, Math.cos(a) * 60, i % 2 ? 0xffd166 : 0x9fe8ff, 900, 2.6, 2.2);
+      }
+      fx.flash('#bff4ff', 260, 0.35);
+      fx.shake(0.5);
       fx.hitStop(90);
+      fx.slowMo(700, 0.35);
       bus.emit('first-skill');
     } else {
       player.heal(COSTS.repeatGulpHeal);

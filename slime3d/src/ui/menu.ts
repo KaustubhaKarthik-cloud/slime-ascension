@@ -41,7 +41,7 @@ export class Menu {
   private mode: 'main' | 'pause' = 'main';
 
   constructor(parent: HTMLElement, private h: {
-    play: () => void; resume: () => void; quit: () => void; apply: (s: Settings) => void;
+    play: (chapter: 1 | 2 | 3) => void; resume: () => void; quit: () => void; apply: (s: Settings) => void;
   }) {
     this.el = document.createElement('div');
     this.el.className = 'menu';
@@ -70,7 +70,8 @@ export class Menu {
     this.show(true);
     this.el.classList.remove('dim');
     this.render(`<h1>SLIME <span>to</span> DEMON LORD</h1><p class="tagline">Every legend starts as something small.</p>`, [
-      ['Play', () => { this.show(false); this.h.play(); }],
+      ['Play', () => { this.show(false); this.h.play(1); }],
+      ['Chapters', () => this.chapters()],
       ['Controls', () => this.controls()],
       ['Settings', () => this.settingsPage()],
       ['Credits', () => this.credits()],
@@ -86,6 +87,16 @@ export class Menu {
       ['Controls', () => this.controls()],
       ['Settings', () => this.settingsPage()],
       ['Quit to menu', () => { this.h.quit(); this.main(); }],
+    ]);
+  }
+
+  /** Chapter select: jump to a later chapter with the powers a full run would have there. */
+  private chapters(): void {
+    this.render('<h2>Chapters</h2><p class="tagline">Jump in where you like. Later chapters start with the powers you would have earned.</p>', [
+      ['I · The Sealed Cave', () => { this.show(false); this.h.play(1); }],
+      ['II · The World Above', () => { this.show(false); this.h.play(2); }],
+      ['III · Demon Lord at Dusk', () => { this.show(false); this.h.play(3); }],
+      ['Back', () => this.main()],
     ]);
   }
 

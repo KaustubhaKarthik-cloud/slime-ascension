@@ -8,6 +8,7 @@ import { RUN, newRun } from './systems/state';
 import { Game } from './game/game';
 import { Ending } from './game/ending';
 import { unlockAudio } from './systems/audio';
+import { ground } from './world/terrain';
 
 unlockAudio();
 
@@ -107,5 +108,6 @@ if (import.meta.env.DEV) {
     menu,
     input,
     newGame: newRunGame,
+    ground,
   };
 }

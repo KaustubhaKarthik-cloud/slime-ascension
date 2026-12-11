@@ -12,7 +12,9 @@ export interface Collider { x: number; y: number; r: number; top?: number }
 const CAVE_OFF = { x: 600, y: 4300 };
 const FOREST_OFF = { x: 1000, y: 2600 };
 
-/** Instances per (geometry, material); one InstancedMesh each. */
+const CHUNK = 2000;
+
+/** Instances per (geometry, material, world chunk); one InstancedMesh each. */
 class Batch {
   private sets = new Map<string, { geo: THREE.BufferGeometry; mat: THREE.Material; m: THREE.Matrix4[]; c: THREE.Color[]; shadow: boolean }>();
   private q = new THREE.Quaternion();
@@ -22,8 +24,10 @@ class Batch {
 
   add(key: string, geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number,
     sx: number, sy: number, sz: number, ry = 0, color = 0xffffff, shadow = true, rx = 0, rz = 0): void {
-    let set = this.sets.get(key);
-    if (!set) { set = { geo, mat, m: [], c: [], shadow }; this.sets.set(key, set); }
+    // Chunked so the camera frustum can cull whole regions (one batch per type per chunk).
+    const k = `${key}|${Math.floor(x / CHUNK)},${Math.floor(z / CHUNK)}`;
+    let set = this.sets.get(k);
+    if (!set) { set = { geo, mat, m: [], c: [], shadow }; this.sets.set(k, set); }
     this.q.setFromEuler(this.e.set(rx, ry, rz));
     set.m.push(new THREE.Matrix4().compose(this.v.set(x, y, z), this.q, this.s.set(sx, sy, sz)));
     set.c.push(new THREE.Color(color));
@@ -195,7 +199,7 @@ export class OpenWorld {
       if (Math.abs(x - 1745) < 110 && z > 3700 && z < 4500) return true; // corridor
       return x > FOREST.x - 40 && x < FOREST.x + FOREST.w + 40 && z > FOREST.y - 40 && z < FOREST.y + FOREST.h + 40;
     };
-    const trees = Math.floor(1500 * density);
+    const trees = Math.floor(1100 * density);
     for (let i = 0; i < trees * 3 && this.colliders.length < trees + 400; i++) {
       const x = 200 + rng() * (WORLD_SIZE - 400);
       const z = 200 + rng() * (WORLD_SIZE - 400);

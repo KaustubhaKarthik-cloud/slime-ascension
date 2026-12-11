@@ -69,6 +69,7 @@ export class Humanoid {
     this.core = new THREE.Mesh(new THREE.IcosahedronGeometry(3 * k, 1), glow(0xffc93c, 2.6));
     this.core.position.set(0, 13 * k, 3.5 * k);
     this.torso.add(this.core);
+    this.core.visible = false; // no chest orb (team feedback)
     this.inner.position.set(0, 12 * k, 0);
     this.torso.add(this.inner);
     // Head
@@ -267,6 +268,7 @@ export class ModelHumanoid {
       this.model = new Model('hero', this.height, { map: HERO_TEX, roughness: 0.6, glow: 0x7fd8ff, glowI: 0.25 });
       this.root.add(this.model.obj);
       this.core = this.dressHero(big);
+      this.core.visible = false; // no chest orb (team feedback)
       return;
     }
     this.model = new Model('rogue', this.height, big

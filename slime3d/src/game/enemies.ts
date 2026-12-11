@@ -10,7 +10,7 @@ import type { Bus } from '../core/bus';
 import type { Player } from './player';
 import type { Fx } from './fx';
 import { sfx } from '../systems/audio';
-import { ground, CRATER } from '../world/terrain';
+import { ground, CRATER, aboveCave } from '../world/terrain';
 import type { Ui } from '../ui/ui';
 
 const inCrater = (x: number, y: number): boolean => x > CRATER.x && x < CRATER.x + CRATER.w && y > CRATER.y && y < CRATER.y + CRATER.h;
@@ -244,7 +244,8 @@ export class Enemies {
     const dx = p.x - e.x;
     const dy = p.y - e.y;
     const above = Math.max(0, p.h - (e.h + e.rig.height));
-    const d = Math.hypot(dx, dy) + above;
+    // Cave creatures cannot reach (or see) someone standing on the cave's roof.
+    const d = Math.hypot(dx, dy) + above + (e.crater && aboveCave(p.x, p.y, p.h) ? 1e6 : 0);
     const aggro = e.wave ? Infinity : ENEMY_AI.aggroRange;
     const contact = e.def.radius * 0.9 + pr + 6;
 

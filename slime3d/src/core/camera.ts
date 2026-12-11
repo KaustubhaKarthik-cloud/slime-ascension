@@ -2,6 +2,15 @@ import * as THREE from 'three';
 import type { Renderer } from '../render/renderer';
 import { ground, caveRoof } from '../world/terrain';
 
+/** Inside the cave its roof is a ceiling the camera arm must stay under. (From above, the roof is
+ * a floor: the camera is lifted over it below instead of pulled in.) */
+function roofBlocks(x: number, y: number, z: number, targetFeet: number, tx: number, tz: number): boolean {
+  const r = caveRoof(x, z);
+  if (r === Infinity) return false;
+  const outside = targetFeet >= Math.min(r, caveRoof(tx, tz)) - 4;
+  return !outside && y > r - 14;
+}
+
 /**
  * Third-person spring-arm camera with mouse look, and a first-person mode (V).
  * Sim (x, y) is world (x, z). Arm length comes from the renderer rig (tweened per stage).
@@ -60,14 +69,18 @@ export class CameraRig {
       const x = tx - this.fwd.x * d;
       const y = ty - this.fwd.y * d;
       const z = tz - this.fwd.z * d;
-      if (y < ground(x, z) + 6 || y > caveRoof(x, z) - 14) { want = Math.max(12, (dist * (i - 1)) / 6); break; }
+      if (y < ground(x, z) + 6 || roofBlocks(x, y, z, pz, tx, tz)) { want = Math.max(12, (dist * (i - 1)) / 6); break; }
     }
     const k = snap ? 1 : 1 - Math.exp(-realMs * (want < this.dist ? 0.03 : 0.006));
     this.dist += (want - this.dist) * k;
     this.pos.set(tx - this.fwd.x * this.dist, ty - this.fwd.y * this.dist, tz - this.fwd.z * this.dist);
     const gy = ground(this.pos.x, this.pos.z) + 5;
     if (this.pos.y < gy) this.pos.y = gy;
-    this.pos.y = Math.min(this.pos.y, caveRoof(this.pos.x, this.pos.z) - 14);
+    const r = caveRoof(this.pos.x, this.pos.z);
+    if (r !== Infinity) {
+      if (pz >= Math.min(r, caveRoof(tx, tz)) - 4) this.pos.y = Math.max(this.pos.y, r + 6);
+      else this.pos.y = Math.min(this.pos.y, r - 14);
+    }
     c.position.copy(this.pos);
     c.lookAt(this.look.set(tx, ty, tz));
     this.r.shake(realMs);

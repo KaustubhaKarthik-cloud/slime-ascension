@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { glow } from '../render/materials';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { Model, hasModel, sourceOf, type ModelKey } from '../render/models';
 import { BAT, BAT_TIPS, type Air } from './humanoid';
@@ -89,7 +88,8 @@ export function wearOn(model: Model, key: ModelKey, map?: THREE.Texture, only?: 
  * stage 4 adds the full coat, fur collar and great wings.
  */
 export class AnimeHero {
-  static hair: ModelKey[] = ['hairParted', 'hairLong'];
+  /** Stage 3: one clean swept parted style. Stage 4: long Demon Lord hair over it. */
+  static hair: Record<3 | 4, ModelKey[]> = { 3: ['hairParted'], 4: ['hairParted', 'hairLong'] };
   readonly root = new THREE.Group();
   readonly inner = new THREE.Group();
   readonly height: number;
@@ -102,7 +102,6 @@ export class AnimeHero {
   private lastCast = 0;
   private lean = 0;
   private flap = 0;
-  private readonly core: THREE.Mesh;
   private readonly wings: THREE.Mesh[] = [];
   private readonly coatTails: THREE.Mesh[] = [];
   private readonly wingBase: THREE.Vector3[] = [];
@@ -126,7 +125,7 @@ export class AnimeHero {
     this.root.add(m.obj);
     this.inner.position.y = this.height * 0.62;
     this.root.add(this.inner);
-    for (const k of (globalThis as { heroHair?: ModelKey[] }).heroHair ?? AnimeHero.hair) this.addHair(k);
+    for (const k of (globalThis as { heroHair?: ModelKey[] }).heroHair ?? AnimeHero.hair[stage]) this.addHair(k);
     const H = this.height;
     const big = stage === 4;
     const outfit: ModelKey[] = ['fitBody', 'fitArms', 'fitLegs', 'fitBoots', 'fitBelts', 'fitBracer'];
@@ -192,14 +191,8 @@ export class AnimeHero {
         m.attach('spine_03', t, new THREE.Vector3(Math.sin(a) * H * 0.11, H * 0.805, Math.cos(a) * H * 0.075 - H * 0.012));
       }
     }
-    // Blue core glowing in the chest.
-    this.core = new THREE.Mesh(new THREE.IcosahedronGeometry(H * 0.022, 1), glow(0x5fd0ff, 3));
-    this.core.add(new THREE.Mesh(new THREE.SphereGeometry(H * 0.045, 12, 10), glow(0x3aa0ff, 0.9, 0.35)));
-    const coreHolder = new THREE.Group(); // attach() sets the holder's scale; the pulse scales the core
-    coreHolder.add(this.core);
-    m.attach('spine_03', coreHolder, new THREE.Vector3(-H * 0.02, H * 0.73, H * 0.07));
     // Black bat wings from between the shoulder blades.
-    const membrane = new THREE.MeshStandardMaterial({ color: 0x141018, roughness: 0.55, side: THREE.DoubleSide, emissive: 0x1a0a22 });
+    const membrane = new THREE.MeshStandardMaterial({ color: 0x141018, roughness: 0.92, side: THREE.DoubleSide, emissive: 0x1a0a22 });
     const boneMat = new THREE.MeshStandardMaterial({ color: 0x0a080c, roughness: 0.4 });
     const ws = H * (big ? 0.62 : 0.42);
     for (const side of [-1, 1]) {
@@ -234,7 +227,10 @@ export class AnimeHero {
     src.scene.traverse((o) => {
       const mesh = o as THREE.Mesh;
       if (!mesh.isMesh) return;
-      const hair = new THREE.Mesh(mesh.geometry, mesh.material);
+      const mat = (mesh.material as THREE.MeshStandardMaterial).clone();
+      // Layered styles share space: the long hair yields to the parted cut where they overlap (no flicker).
+      if (key === 'hairLong') { mat.polygonOffset = true; mat.polygonOffsetFactor = 2; mat.polygonOffsetUnits = 2; }
+      const hair = new THREE.Mesh(mesh.geometry, mat);
       hair.castShadow = true;
       hair.scale.setScalar(s);
       this.model.attach('Head', hair, new THREE.Vector3(0, -body.minY * s, 0));
@@ -297,8 +293,6 @@ export class AnimeHero {
       const sc = 0.78 + this.spread * 0.22;
       w.parent!.scale.copy(this.wingBase[i]).multiplyScalar(sc);
     }
-    this.core.rotation.y = timeMs * 0.002;
-    this.core.scale.setScalar(1 + 0.15 * Math.sin(timeMs * 0.006));
     // Coat tails trail behind with speed and sway with the stride.
     for (const t of this.coatTails) t.rotation.x = -Math.min(0.5, v * 0.001 + (air === 'fly' ? 0.4 : air === 'jump' ? 0.2 : 0)) + Math.sin(timeMs * 0.004) * 0.02;
     this.root.scale.set(1, this.form, 1);

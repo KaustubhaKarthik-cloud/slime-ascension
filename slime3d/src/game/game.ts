@@ -9,7 +9,7 @@ import type { CameraRig } from '../core/camera';
 import { STAGE_CAMERA, type Renderer } from '../render/renderer';
 import { OpenWorld } from '../world/openworld';
 import { tickModels } from '../render/models';
-import { ground, caveDepth, VILLAGE_C, CRATER } from '../world/terrain';
+import { ground, caveDepthAt, aboveCave, VILLAGE_C, CRATER } from '../world/terrain';
 import type { Ui } from '../ui/ui';
 import { firstTime, type RunState } from '../systems/state';
 import { Objectives } from '../systems/objectives';
@@ -218,7 +218,7 @@ export class Game {
       if (e.species === 'flameWolf' && firstTime(s, 'seeWolf')) ui.say('zone2_intro', 2);
     }
     const d = CHAPTERS[1].dragon!;
-    if (player.x > d.barrierX - 250 && player.y > CRATER.y && firstTime(s, 'nearDragon')) ui.say('zone1_intro', 3);
+    if (player.x > d.barrierX - 250 && player.y > CRATER.y && !aboveCave(player.x, player.y, player.h) && firstTime(s, 'nearDragon')) ui.say('zone1_intro', 3);
     const h = zone.highlands;
     if (h && player.x > h.x && player.y < h.y + h.h && firstTime(s, 'highlands')) ui.say('zone2_intro', 3);
     if (zone.id === 2 && s.stats.goblins >= 3 && firstTime(s, 'partB')) ui.say('zone2_partB');
@@ -302,7 +302,7 @@ export class Game {
       this.naming.update(t);
       this.village.update(t);
       this.dragon.update(dt, t);
-      c.world.update(player.x, player.y, t);
+      c.world.update(player.x, player.y, player.h, t);
       c.fx.update(realMs, dt);
       tickModels(dt / 1000);
       // Ambient life: dust drifting in the cave light, pollen and motes outside.
@@ -314,7 +314,7 @@ export class Game {
         const d = 60 + fx.rand() * 340;
         const x = player.x + Math.cos(a) * d;
         const z = player.y + Math.sin(a) * d;
-        const cave = caveDepth(player.x, player.y) > 0.5;
+        const cave = caveDepthAt(player.x, player.y, player.h) > 0.5;
         const dusk = s.zone === 3;
         const col = cave ? 0x9cc8ff : dusk ? 0xff9a50 : 0xfff0b0;
         fx.emit(x, 10 + fx.rand() * 120, z, (fx.rand() - 0.5) * 12, cave ? -4 : 6, (fx.rand() - 0.5) * 12, col, 2600, cave ? 1.1 : 1.3, 1.4, 0);

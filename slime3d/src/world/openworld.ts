@@ -4,7 +4,7 @@ import { buildCaveLayout, buildForestLayout, mulberry32, type LayoutItem } from 
 import { toon, glow, GEO } from '../render/materials';
 import { modelParts, type ModelKey } from '../render/models';
 import {
-  ground, gridHeight, GRID, caveRoof, caveDepth, slope, fbm, WORLD_SIZE, CRATER, GATE, VILLAGE_C, HIGHLANDS, FOREST, LAKE, WATER_Y,
+  ground, gridHeight, GRID, caveRoof, caveDepthAt, slope, fbm, WORLD_SIZE, CRATER, GATE, VILLAGE_C, HIGHLANDS, FOREST, LAKE, WATER_Y,
 } from './terrain';
 
 /** Solid circle in sim space; `top` = world height of its top, so you can fly over it. */
@@ -407,6 +407,12 @@ export class OpenWorld {
     for (let i = 0; i < pos.count; i++) pos.setY(i, Math.min(420, caveRoof(pos.getX(i), pos.getZ(i))));
     geo.computeVertexNormals();
     const rock = new THREE.MeshStandardMaterial({ color: 0x3b3742, roughness: 0.95, flatShading: true, side: THREE.DoubleSide });
+    // Dark from inside the cave; from above (you can fly onto it) the same weathered stone as the crater walls.
+    rock.onBeforeCompile = (sh) => {
+      sh.fragmentShader = sh.fragmentShader.replace('#include <color_fragment>',
+        '#include <color_fragment>\n  if (!gl_FrontFacing) diffuseColor.rgb = vec3(0.42, 0.39, 0.36);');
+    };
+    rock.customProgramCacheKey = () => 'caveRoofTop';
     const roof = new THREE.Mesh(geo, rock);
     roof.castShadow = true;
     roof.receiveShadow = true;
@@ -417,7 +423,7 @@ export class OpenWorld {
     for (let i = 0; i < 320; i++) {
       const x = CRATER.x + rng() * CRATER.w;
       const z = CRATER.y + rng() * CRATER.h;
-      const top = caveRoof(x, z) + 6;
+      const top = caveRoof(x, z) - 5; // tucked under the faceted roof: hidden from above
       const len = 25 + rng() ** 2 * 120;
       const r = 5 + rng() * 12 + len * 0.06;
       b.add('stalactite', cone, stoneMat, x, top, z, r, len, r, rng() * 6, rng() < 0.5 ? 0x4a4552 : 0x3a3644, true);
@@ -493,12 +499,12 @@ export class OpenWorld {
   }
 
   /** Sun and its shadow box follow the player; crystals pulse. */
-  update(px: number, py: number, timeMs: number): void {
+  update(px: number, py: number, ph: number, timeMs: number): void {
     WIND.value = timeMs * 0.001;
     const gy = ground(px, py);
     this.sun.position.set(px + this.sunDir.x * 1500, gy + this.sunDir.y * 1500, py + this.sunDir.z * 1500);
     this.sun.target.position.set(px, gy, py);
-    const k = caveDepth(px, py);
+    const k = caveDepthAt(px, py, ph);
     if (Math.abs(k - this.caveK) > 0.003) { this.caveK = k; this.caveBlend(k); }
     this.glowLight.position.set(px, gy + 45, py);
     this.crystalMat.color.setHex(0x6fd3ff).multiplyScalar(1.3 + 0.6 * Math.sin(timeMs * 0.002));

@@ -122,6 +122,23 @@ export function caveRoof(x: number, z: number): number {
   return 215 + 95 * dome + (fbm(x * 0.006 + 11, z * 0.006 + 4, 3) - 0.5) * 70;
 }
 
+/**
+ * Standing on top of the Sealed Cave (flew over the crater) rather than inside it. The roof is
+ * a floor from above and a ceiling from below, so everything that means "in the cave" must ask.
+ */
+export function aboveCave(x: number, z: number, h: number): boolean {
+  return h >= caveRoof(x, z) - 4; // Infinity outside the roof: never
+}
+
+/** caveDepth for someone at height h: 0 on the roof, outside the cave. */
+export function caveDepthAt(x: number, z: number, h: number): number {
+  const r = caveRoof(x, z);
+  if (h >= r - 4) return 0;
+  // Past the roof's edge the cave only reaches out through the gate (floor level, h < 10):
+  // up on the crater rim it is daylight.
+  return r === Infinity ? caveDepth(x, z) * (1 - smooth(60, 160, h)) : caveDepth(x, z);
+}
+
 /** 0 outside, 1 deep inside the cave (blends lighting at the mouth). */
 export function caveDepth(x: number, z: number): number {
   return 1 - smooth(0, 160, rectDist(x, z, CRATER));

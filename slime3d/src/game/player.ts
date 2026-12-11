@@ -6,7 +6,7 @@ import type { Species } from '../data/enemies';
 import type { RunState } from '../systems/state';
 import type { ZoneDef } from '../data/zones';
 import type { Collider } from '../world/openworld';
-import { ground, CRATER, caveRoof } from '../world/terrain';
+import { ground, CRATER, caveRoof, aboveCave } from '../world/terrain';
 import type { Clock } from '../core/clock';
 import type { Bus } from '../core/bus';
 import { PLAYER_AT, type Fx } from './fx';
@@ -30,6 +30,8 @@ export class Player {
   vh = 0;
   onGround = true;
   flying = false;
+  /** On top of the Sealed Cave's roof (flew onto it), not inside the cave. */
+  private overRoof = false;
   /** Same object the mana orbs home into: {x, z, y} in world terms. */
   readonly pos = { x: 0, z: 0, y: 0 };
   facing = 0;
@@ -139,8 +141,13 @@ export class Player {
         if (this.stepMs <= 0) { this.stepMs = this.s.stage >= 3 ? 340 : 280; sfx.squish(); }
       }
     }
-    // Vertical: flight or gravity.
-    const g = ground(this.x, this.y);
+    // Vertical: flight or gravity. Over the crater, the Sealed Cave's roof is solid ground
+    // from above (you flew onto it) and a ceiling from below (you are inside).
+    const roofY = caveRoof(this.x, this.y);
+    // Decided when you arrive over the roof, then kept (a bump in the rock never drops you
+    // through); a teleport down to the cave floor resets it.
+    const onRoof = this.overRoof = roofY !== Infinity && (this.overRoof ? this.h >= roofY - 60 : aboveCave(this.x, this.y, this.h));
+    const g = onRoof ? Math.max(ground(this.x, this.y), roofY) : ground(this.x, this.y);
     if (this.flying && !this.dead) {
       const target = this.canAct ? (up ? MOVE.flyVertical : 0) - (down ? MOVE.flyVertical : 0) : 0;
       this.vh += (target - this.vh) * Math.min(1, dt * 0.008);
@@ -166,9 +173,11 @@ export class Player {
         this.jumps = 0;
       } else if (this.h > g + 4) this.onGround = false;
     }
-    // The cave roof caps flight and jumps.
-    const roof = caveRoof(this.x, this.y) - this.height - 8;
-    if (this.h > roof) { this.h = Math.max(g, roof); if (this.vh > 0) this.vh = 0; }
+    // Inside, the cave roof caps flight and jumps.
+    if (!onRoof) {
+      const roof = roofY - this.height - 8;
+      if (this.h > roof) { this.h = Math.max(g, roof); if (this.vh > 0) this.vh = 0; }
+    }
     // Facing / body.
     const speedK = moving ? Math.min(1.4, run) : 0;
     this.speed01 += (speedK - this.speed01) * Math.min(1, dt * 0.012);
@@ -213,7 +222,7 @@ export class Player {
       }
     }
     // The dragon's barrier only exists inside the crater.
-    if (y > CRATER.y && y < CRATER.y + CRATER.h && x + r > this.barrierX - 7) x = this.barrierX - 7 - r;
+    if (y > CRATER.y && y < CRATER.y + CRATER.h && x + r > this.barrierX - 7 && !aboveCave(this.x, this.y, this.h)) x = this.barrierX - 7 - r;
     const b = this.zone.bounds;
     this.x = Math.max(b.x + r, Math.min(b.x + b.w - r, x));
     this.y = Math.max(b.y + r, Math.min(b.y + b.h - r, y));

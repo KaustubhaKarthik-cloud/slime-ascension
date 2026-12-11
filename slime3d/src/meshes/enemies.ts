@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { toon, glow, GEO, mesh, outline } from '../render/materials';
 import { ENEMY_RADII, type Species } from '../data/enemies';
 import { Model, hasModel, type ModelKey, type Look } from '../render/models';
+import { wearOn, jellyArm } from './hero';
 
 /** A procedural character: root = position, pivot = facing yaw (+z forward). */
 export interface Rig {
@@ -224,7 +225,76 @@ function modelRig(sp: Species): Rig {
   return R;
 }
 
+/** Palette textures for recolours (glTF UV convention), loaded once. */
+const texCache = new Map<string, THREE.Texture>();
+export function tex(path: string): THREE.Texture {
+  let t = texCache.get(path);
+  if (!t) {
+    t = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}models/${path}`);
+    t.flipY = false;
+    t.colorSpace = THREE.SRGBColorSpace;
+    texCache.set(path, t);
+  }
+  return t;
+}
+
+/**
+ * Enemies on the Universal Animation Library rig (same skeleton as the Demon Lord): proper
+ * proportions and real animations. Gear is rebound to the body's bones by name.
+ */
+interface UalSpec {
+  body: ModelKey;
+  height: number;
+  look: Look;
+  map?: string;
+  /** [model, palette, only these meshes] */
+  gear?: Array<[ModelKey, string?, RegExp?]>;
+  hide?: RegExp;
+  clothed?: boolean;
+}
+const UAL_OF: Partial<Record<Species, UalSpec>> = {
+  spider: { body: 'imp', height: 46, map: 'beasts/imp_blue.jpg', hide: /Chains/,
+    look: { glow: 0x9a50ff, glowI: 0.25, roughness: 0.6, roles: { attack: 'Sword_Attack', idle: 'Sword_Idle' } } },
+  flameWolf: { body: 'imp', height: 54,
+    look: { glow: 0xff5010, glowI: 0.3, roughness: 0.6, roles: { attack: 'Sword_Attack', idle: 'Sword_Idle' } } },
+  packLeader: { body: 'imp', height: 78, map: 'beasts/imp_green.jpg',
+    look: { tint: 0x9a7a6a, glow: 0xff7010, glowI: 0.5, roughness: 0.55, roles: { attack: 'Sword_Attack', idle: 'Sword_Idle' } } },
+  soldier: { body: 'heroBody', height: 62, clothed: true,
+    gear: [['fitBody', 'hero/outfit/soldier.jpg'], ['fitArms', 'hero/outfit/soldier.jpg'], ['fitLegs', 'hero/outfit/legs.jpg'],
+      ['fitBoots', 'hero/outfit/soldier.jpg'], ['fitBelts', 'hero/outfit/soldier.jpg'], ['fitHood', 'hero/outfit/soldier.jpg'], ['imp', undefined, /Mace/]],
+    look: { eye: 0xff2a10, roughness: 0.6, roles: { attack: 'Sword_Attack', idle: 'Sword_Idle' } } },
+  captain: { body: 'heroBody', height: 74, clothed: true,
+    gear: [['fitBody', 'hero/outfit/captain.jpg'], ['fitArms', 'hero/outfit/captain.jpg'], ['fitLegs', 'hero/outfit/legs.jpg'],
+      ['fitBoots', 'hero/outfit/captain.jpg'], ['fitBelts', 'hero/outfit/captain.jpg'], ['fitBracer', 'hero/outfit/captain.jpg'],
+      ['fitPauldron', 'hero/outfit/captain.jpg'], ['fitHood', 'hero/outfit/captain.jpg'], ['imp', undefined, /Mace/]],
+    look: { eye: 0xff2a10, glow: 0xc01010, glowI: 0.5, roughness: 0.55, roles: { attack: 'Sword_Attack', idle: 'Sword_Idle' } } },
+};
+
+function ualRig(spec: UalSpec): Rig {
+  const look = { ...spec.look, map: spec.map ? tex(spec.map) : undefined };
+  const model = new Model(spec.body, spec.height, look);
+  if (spec.hide) model.obj.traverse((o) => { if (spec.hide!.test(o.name)) o.visible = false; });
+  for (const [key, pal, only] of spec.gear ?? []) wearOn(model, key, pal ? tex(pal) : undefined, only);
+  if (spec.clothed) model.obj.traverse((o) => {
+    const sk = o as THREE.SkinnedMesh;
+    if (sk.isSkinnedMesh && /superhero/i.test(sk.name)) jellyArm(sk, sk.material as THREE.MeshStandardMaterial, true, false);
+  });
+  const R = rig(spec.height);
+  R.pivot.add(model.obj);
+  R.model = model;
+  let last = -1;
+  R.animate = (t, moving) => {
+    const dt = last < 0 ? 0 : Math.min(0.1, (t - last) / 1000);
+    last = t;
+    model.setLoop(moving ? 'run' : 'idle');
+    model.update(dt);
+  };
+  return R;
+}
+
 export function buildEnemy(sp: Species): Rig {
+  const ual = UAL_OF[sp];
+  if (ual && hasModel(ual.body) && hasModel('heroAnims')) return ualRig(ual);
   if (hasModel(MODEL_OF[sp][0])) return modelRig(sp);
   const r = ENEMY_RADII[sp];
   switch (sp) {

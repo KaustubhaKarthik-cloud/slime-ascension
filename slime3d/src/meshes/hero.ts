@@ -28,8 +28,8 @@ function boneMask(mesh: THREE.SkinnedMesh, name: string, re: RegExp): void {
  * Jelly left arm: per-vertex weight of the left-arm bones becomes a mask that turns the skin
  * into glossy blue slime with an inner glow. The arm bends with the rig because it IS the rig.
  */
-function jellyArm(mesh: THREE.SkinnedMesh, mat: THREE.MeshStandardMaterial, hideCovered = false): void {
-  boneMask(mesh, 'aJelly', JELLY_BONES);
+export function jellyArm(mesh: THREE.SkinnedMesh, mat: THREE.MeshStandardMaterial, hideCovered = false, jelly = true): void {
+  boneMask(mesh, 'aJelly', jelly ? JELLY_BONES : /^$/);
   boneMask(mesh, 'aCover', hideCovered ? COVERED_BONES : /^$/);
   mat.onBeforeCompile = (sh) => {
     sh.vertexShader = 'attribute float aJelly;\nattribute float aCover;\nvarying float vJelly;\nvarying float vCover;\n'
@@ -44,7 +44,43 @@ function jellyArm(mesh: THREE.SkinnedMesh, mat: THREE.MeshStandardMaterial, hide
         float jr = pow(max(0.0001, 1.0 - abs(dot(normalize(normal + vec3(1e-5)), normalize(vViewPosition + vec3(1e-5))))), 2.0);
         totalEmissiveRadiance += jk * (vec3(0.04, 0.16, 0.36) + vec3(0.45, 0.8, 1.0) * jr * 1.1);`);
   };
-  mat.customProgramCacheKey = () => `jellyArm${hideCovered}`;
+  mat.customProgramCacheKey = () => `jellyArm${hideCovered}${jelly}`;
+}
+
+/**
+ * Skinned clothing / gear on the same (UAL) skeleton: clone it and rebind its bones to the
+ * body's, by name, so it follows every animation. Optional palette swap for recolours.
+ */
+export function wearOn(model: Model, key: ModelKey, map?: THREE.Texture, only?: RegExp): THREE.SkinnedMesh[] {
+  const out: THREE.SkinnedMesh[] = [];
+  const src = sourceOf(key);
+  if (!src) return out;
+  let body: THREE.SkinnedMesh | null = null;
+  model.obj.traverse((o) => { if (!body && (o as THREE.SkinnedMesh).isSkinnedMesh) body = o as THREE.SkinnedMesh; });
+  if (!body) return out;
+  const b = body as THREE.SkinnedMesh;
+  const byName = new Map(b.skeleton.bones.map((x) => [x.name, x]));
+  const copy = cloneSkinned(src.scene);
+  copy.updateMatrixWorld(true);
+  copy.traverse((o) => {
+    const part = o as THREE.SkinnedMesh;
+    if (!part.isSkinnedMesh || (only && !only.test(part.name))) return;
+    const bones = part.skeleton.bones.map((x) => byName.get(x.name) ?? x);
+    const mat = (part.material as THREE.MeshStandardMaterial).clone();
+    if (map) mat.map = map;
+    const mesh = new THREE.SkinnedMesh(part.geometry, mat);
+    mesh.name = key; // source names are inconsistent (the hero's arms are 'Elf_Male_Body.004')
+    mesh.position.copy(b.position);
+    mesh.quaternion.copy(b.quaternion);
+    mesh.scale.copy(b.scale);
+    b.parent!.add(mesh);
+    mesh.bind(new THREE.Skeleton(bones, part.skeleton.boneInverses), b.bindMatrix);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    mesh.frustumCulled = false;
+    out.push(mesh);
+  });
+  return out;
 }
 
 /**
@@ -186,33 +222,8 @@ export class AnimeHero {
     }
   }
 
-  /** Skinned clothing on the same skeleton: rebind its bones to the body's, by name. */
-  private wear(key: ModelKey): void {
-    const src = sourceOf(key);
-    if (!src) return;
-    let body: THREE.SkinnedMesh | null = null;
-    this.model.obj.traverse((o) => { if (!body && (o as THREE.SkinnedMesh).isSkinnedMesh) body = o as THREE.SkinnedMesh; });
-    if (!body) return;
-    const b = body as THREE.SkinnedMesh;
-    const byName = new Map(b.skeleton.bones.map((x) => [x.name, x]));
-    const copy = cloneSkinned(src.scene);
-    copy.updateMatrixWorld(true);
-    copy.traverse((o) => {
-      const part = o as THREE.SkinnedMesh;
-      if (!part.isSkinnedMesh) return;
-      const bones = part.skeleton.bones.map((x) => byName.get(x.name) ?? x);
-      const mesh = new THREE.SkinnedMesh(part.geometry, (part.material as THREE.MeshStandardMaterial).clone());
-      mesh.name = key; // source names are inconsistent (the arms are 'Elf_Male_Body.004')
-      mesh.position.copy(b.position);
-      mesh.quaternion.copy(b.quaternion);
-      mesh.scale.copy(b.scale);
-      b.parent!.add(mesh);
-      mesh.bind(new THREE.Skeleton(bones, part.skeleton.boneInverses), b.bindMatrix);
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
-      mesh.frustumCulled = false;
-    });
-  }
+  private wear(key: ModelKey): void { wearOn(this.model, key); }
+
 
   /** Static hair mesh ("origin at 0" = body space), carried by the head bone. */
   private addHair(key: ModelKey): void {

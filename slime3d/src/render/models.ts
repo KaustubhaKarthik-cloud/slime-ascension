@@ -27,6 +27,10 @@ const FILES = {
   fitBelts: 'hero/outfit/Body_Belts.gltf',
   fitBracer: 'hero/outfit/Arms_Bracer.gltf',
   fitPauldron: 'hero/outfit/Acc_Pauldron.gltf',
+  fitHood: 'hero/outfit/Head_Hood.gltf',
+  imp: 'beasts/Imp.glb',
+  puglin: 'beasts/Puglin.glb',
+  orc: 'beasts/Orc.glb',
   animGeneral: 'kaykit/Rig_Medium_General.glb',
   animMove: 'kaykit/Rig_Medium_MovementBasic.glb',
   maple1: 'nature/MapleTree_1.gltf',
@@ -38,6 +42,8 @@ const FILES = {
   bushFlowers: 'nature/Bush_Flowers.gltf',
 } as const;
 export type ModelKey = keyof typeof FILES;
+/** Bodies on the Universal Animation Library rig: they all share its clips. */
+const UAL_BODIES: ModelKey[] = ['heroBody', 'imp', 'puglin', 'orc'];
 
 interface Loaded { scene: THREE.Group; clips: THREE.AnimationClip[]; size: THREE.Vector3; minY: number }
 const cache = new Map<ModelKey, Loaded>();
@@ -65,8 +71,33 @@ export async function preloadModels(onProgress: (k: number) => void): Promise<vo
     if (m && m.clips.length === 0) m.clips = shared;
   }
   // The anime hero uses the Universal Animation Library (same bone names as the base body).
-  const hb = cache.get('heroBody');
-  if (hb) hb.clips = cache.get('heroAnims')?.clips ?? [];
+  const ual = cache.get('heroAnims')?.clips ?? [];
+  const pelvisY = (k: ModelKey): number => (cache.get(k)?.scene.getObjectByName('pelvis')?.position.length() ?? 0);
+  const humanY = pelvisY('heroBody');
+  for (const k of UAL_BODIES) {
+    const m = cache.get(k);
+    if (!m) continue;
+    const ratio = humanY > 0 ? pelvisY(k) / humanY : 1;
+    m.clips = k === 'heroBody' || Math.abs(ratio - 1) < 0.02 ? ual : ual.map((c) => retarget(c, ratio));
+  }
+}
+
+/**
+ * Same skeleton, different proportions (a squat goblin, a hulking orc): keep only bone
+ * rotations, plus the hips' travel scaled to this body, so limbs keep their own lengths
+ * instead of being stretched to the human rig's.
+ */
+function retarget(clip: THREE.AnimationClip, ratio: number): THREE.AnimationClip {
+  const tracks: THREE.KeyframeTrack[] = [];
+  for (const t of clip.tracks) {
+    if (t.name.endsWith('.quaternion')) tracks.push(t);
+    else if (t.name === 'pelvis.position' || t.name === 'root.position') {
+      const c = t.clone();
+      for (let i = 0; i < c.values.length; i++) c.values[i] *= ratio;
+      tracks.push(c);
+    }
+  }
+  return new THREE.AnimationClip(clip.name, clip.duration, tracks);
 }
 
 /** Fresnel rim glow: keeps the lit shading, outlines the silhouette in the creature's colour. */
@@ -141,6 +172,8 @@ export interface Look {
   glow?: number;
   glowI?: number;
   roughness?: number;
+  /** Per-instance clip choice for a role, e.g. { attack: 'Sword_Attack' } for an armed enemy. */
+  roles?: Record<string, string>;
   /** Painted (not glowing) eyes: skip the Glow/Eye emissive treatment. */
   plainEyes?: boolean;
   /** Replacement palette texture (KayKit atlas layout). */
@@ -231,7 +264,8 @@ export class Model {
     });
     this.mixer = new THREE.AnimationMixer(inner);
     for (const [role, names] of Object.entries(ROLES)) {
-      const clip = names.map((n) => src.clips.find((c) => c.name === n)).find(Boolean);
+      const want = look.roles?.[role];
+      const clip = (want ? [want, ...names] : names).map((n) => src.clips.find((c) => c.name === n)).find(Boolean);
       if (clip) this.actions.set(role, this.mixer.clipAction(clip));
     }
     this.mixer.addEventListener('finished', (ev) => {

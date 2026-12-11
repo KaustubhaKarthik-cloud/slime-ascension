@@ -129,7 +129,9 @@ All third-party assets are CC0 (public domain). We credit them anyway, here and 
 | Ultimate Stylized Nature | Quaternius | Forest trees, dead trees, bushes | CC0 |
 | Universal Base Characters (free) | Quaternius | Demon Lord body, hair (restyled: light-blue hair, cyan eyes, jelly arm) | CC0 |
 | Universal Animation Library (free) | Quaternius | Demon Lord animations (idle, jog, sprint, punches, spell, jump, flight) | CC0 |
-| Modular Character Outfits – Fantasy (free) | Quaternius | Demon Lord outfit (Ranger parts, recoloured black and gold) | CC0 |
+| Modular Character Outfits – Fantasy (free) | Quaternius | Demon Lord outfit (Ranger parts, recoloured black and gold); soldier, captain and ogre gear (recoloured) | CC0 |
+| Bestiary – Dungeon Monsters Kit (free) | Quaternius | Imp (cave imp, flame imp, pack leader, soldiers' mace) and Puglin (goblins) | Quaternius Asset License (QAL) v1.0: free in games, no credit required; not redistributable as standalone assets |
+| Characters – Fantasy Races Kit (free) | Quaternius | Orc (the ogre) | Quaternius Asset License (QAL) v1.0: free in games, no credit required; not redistributable as standalone assets |
 | KayKit Adventurers 2.0 (free) | Kay Lousberg (kaylousberg.itch.io) | Fallback Demon Lord body, shared character animations | CC0 |
 | KayKit Skeletons 1.1 (free) | Kay Lousberg | Soldiers and captain | CC0 |
 | Three.js | three.js authors | Rendering library | MIT |

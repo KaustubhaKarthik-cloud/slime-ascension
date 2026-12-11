@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { toon, glow, GEO, mesh, outline } from '../render/materials';
 import { Model, hasModel } from '../render/models';
+import { wearOn, jellyArm } from './hero';
+import { tex } from './enemies';
 
 function part(parent: THREE.Object3D, geo: THREE.BufferGeometry, mat: THREE.Material,
   x: number, y: number, z: number, sx: number, sy: number, sz: number): THREE.Mesh {
@@ -17,6 +19,11 @@ export const OGRE_R = 22;
 export function goblin(named: boolean): THREE.Group {
   const r = GOBLIN_R;
   const g = new THREE.Group();
+  if (hasModel('puglin') && hasModel('heroAnims')) {
+    // Puglin (Quaternius Bestiary): a pig-nosed goblin with a stick; named ones glow gold.
+    g.add(new Model('puglin', r * 2.7, named ? { glow: 0xffc040, glowI: 0.6, roughness: 0.6 } : { roughness: 0.6 }).auto().obj);
+    return g;
+  }
   if (hasModel('goblin')) {
     g.add(new Model('goblin', r * 2.4, named ? { tint: 0xa8b080, glow: 0xffc040, glowI: 1.1 } : { tint: 0x9aa480 }).auto().obj);
     return g;
@@ -35,6 +42,17 @@ export function goblin(named: boolean): THREE.Group {
 export function ogre(named: boolean): THREE.Group {
   const r = OGRE_R;
   const g = new THREE.Group();
+  if (hasModel('orc') && hasModel('heroAnims')) {
+    // A hulking orc (Quaternius Fantasy Races) in leather and boots.
+    const m = new Model('orc', r * 3.7, named ? { glow: 0xffc040, glowI: 0.5, roughness: 0.65, plainEyes: true } : { roughness: 0.65, plainEyes: true });
+    for (const k of ['fitLegs', 'fitBoots', 'fitBelts', 'fitBracer'] as const) wearOn(m, k, tex('hero/outfit/ogre.jpg'));
+    m.obj.traverse((o) => {
+      const sk = o as THREE.SkinnedMesh;
+      if (sk.isSkinnedMesh && /Orc_Male_Body/.test(sk.name)) jellyArm(sk, sk.material as THREE.MeshStandardMaterial, true, false);
+    });
+    g.add(m.auto().obj);
+    return g;
+  }
   if (hasModel('ogre')) {
     g.add(new Model('ogre', r * 2.5, named ? { tint: 0xa89478, glow: 0xffc040, glowI: 1.1 } : { tint: 0xa39684 }).auto().obj);
     return g;

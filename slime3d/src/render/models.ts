@@ -165,6 +165,11 @@ const ROLES: Record<string, string[]> = {
   fall: ['Jump_Idle', 'Jump_Loop'],
   cast: ['Spell_Simple_Shoot', 'Weapon', 'Use_Item', 'Interact', 'Throw', 'Punch'],
   wave: ['Wave', 'Yes', 'Interact'],
+  stance: ['Sword_Idle'],
+  spellIdle: ['Spell_Simple_Idle_Loop'],
+  formal: ['Walk_Formal_Loop'],
+  land: ['Jump_Land'],
+  hit2: ['Hit_Head'],
 };
 
 /**

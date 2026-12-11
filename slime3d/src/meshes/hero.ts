@@ -68,7 +68,20 @@ export class AnimeHero {
   private flap = 0;
   private readonly core: THREE.Mesh;
   private readonly wings: THREE.Mesh[] = [];
-  private coat: THREE.Mesh | null = null;
+  private readonly coatTails: THREE.Mesh[] = [];
+  private readonly wingBase: THREE.Vector3[] = [];
+  private readonly pos = new THREE.Vector3();
+  private readonly lastPos = new THREE.Vector3();
+  private hasPos = false;
+  private speed = 0;
+  private lastYaw = 0;
+  private turn = 0;
+  private bank = 0;
+  private spread = 0;
+  private air: Air = 'ground';
+  /** Standing pose: a ready, powerful stance (overridable for previews). */
+  /** After a fight he holds a ready stance for a few seconds, then relaxes into a calm, upright idle. */
+  private combatMs = 0;
 
   constructor(stage: 3 | 4) {
     this.height = stage === 4 ? 70 : 62;
@@ -105,7 +118,7 @@ export class AnimeHero {
     m.attach('neck_01', cowl, new THREE.Vector3(0, H * 0.815, H * 0.002));
     // Two tails falling over the chest, the longer one torn.
     for (const [x, len, rz] of [[0.022, 0.2, 0.1], [0.045, 0.14, 0.22]] as const) {
-      const g = new THREE.PlaneGeometry(H * 0.03, H * len, 1, 6).translate(0, -H * len / 2, 0);
+      const g = new THREE.PlaneGeometry(H * 0.022, H * len, 1, 6).translate(0, -H * len / 2, 0);
       const gp = g.attributes.position;
       for (let i = 0; i < gp.count; i++) gp.setZ(i, Math.sin(gp.getY(i) / H * 20) * H * 0.004);
       g.computeVertexNormals();
@@ -116,15 +129,20 @@ export class AnimeHero {
     // Long coat tails from the waist (the design's long black coat), gold hem.
     const coatMat = new THREE.MeshStandardMaterial({ color: 0x141419, roughness: 0.7, side: THREE.DoubleSide });
     const hemMat = new THREE.MeshStandardMaterial({ color: 0xd4a73a, roughness: 0.35, metalness: 0.6, side: THREE.DoubleSide });
-    const span = Math.PI * 1.25;
+    // Two tails, each carried by its own thigh: they part and swing with the stride.
     const len = H * (big ? 0.36 : 0.26);
-    const coatG = new THREE.CylinderGeometry(H * 0.085, H * 0.15, len, 24, 4, true, Math.PI - span / 2, span).translate(0, -len / 2, 0);
-    const coat = new THREE.Mesh(coatG, coatMat);
-    coat.castShadow = true;
-    const hem = new THREE.Mesh(new THREE.CylinderGeometry(H * 0.151, H * 0.153, H * 0.012, 24, 1, true, Math.PI - span / 2, span).translate(0, -len + H * 0.006, 0), hemMat);
-    coat.add(hem);
-    m.attach('pelvis', coat, new THREE.Vector3(0, H * 0.56, -H * 0.004));
-    this.coat = coat;
+    const span = Math.PI * 0.62;
+    for (const side of [-1, 1]) {
+      const mid = Math.PI + side * span * 0.5; // back-left / back-right
+      const g = new THREE.CylinderGeometry(H * 0.085, H * 0.15, len, 12, 4, true, mid - span / 2, span).translate(0, -len / 2, 0);
+      const tailMesh = new THREE.Mesh(g, coatMat);
+      tailMesh.castShadow = true;
+      tailMesh.add(new THREE.Mesh(new THREE.CylinderGeometry(H * 0.151, H * 0.153, H * 0.012, 12, 1, true, mid - span / 2, span).translate(0, -len + H * 0.006, 0), hemMat));
+      const holder = new THREE.Group();
+      holder.add(tailMesh);
+      m.attach(side < 0 ? 'thigh_r' : 'thigh_l', holder, new THREE.Vector3(0, H * 0.56, -H * 0.004));
+      this.coatTails.push(tailMesh);
+    }
     // Black fur collar (stage 4): shaggy tufts over the shoulders and back.
     if (big) {
       const fur = new THREE.MeshStandardMaterial({ color: 0x16161b, roughness: 1, flatShading: true });
@@ -164,6 +182,7 @@ export class AnimeHero {
       holder.add(w);
       m.attach('spine_03', holder, new THREE.Vector3(side * H * 0.02, H * 0.76, -H * 0.06));
       this.wings.push(w);
+      this.wingBase.push(holder.scale.clone());
     }
   }
 
@@ -213,29 +232,67 @@ export class AnimeHero {
 
   update(dt: number, timeMs: number, speed01: number, air: Air): void {
     const m = this.model;
-    const sp = Math.min(1.4, speed01);
-    if (air === 'fly') m.setLoop(sp > 0.1 ? 'fly' : 'hover', 0.8 + sp * 0.4);
-    else if (air === 'jump') m.setLoop('fall');
-    else if (sp > 0.85) m.setLoop('sprint', 0.8 + (sp - 0.85) * 0.6);
-    else if (sp > 0.08) m.setLoop('run', 0.7 + sp * 0.5);
-    else m.setLoop('idle');
-    if (this.punch > this.lastPunch + 0.3) m.play(this.punchSide > 0 ? 'attack' : 'jab', 1.8);
-    if (this.cast > this.lastCast + 0.3) m.play('cast', 1.6);
+    const sec = Math.max(1e-3, dt / 1000);
+    // Real ground speed and turn rate, measured from the world transform (the player owns movement).
+    this.root.getWorldPosition(this.pos);
+    const raw = this.hasPos ? Math.hypot(this.pos.x - this.lastPos.x, this.pos.z - this.lastPos.z) / sec : 0;
+    this.lastPos.copy(this.pos);
+    this.hasPos = true;
+    this.speed += (Math.min(raw, 900) - this.speed) * Math.min(1, sec * 10);
+    const yaw = this.root.parent ? this.root.parent.rotation.y : 0;
+    let dy = yaw - this.lastYaw;
+    dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+    this.lastYaw = yaw;
+    this.turn += (dy / sec - this.turn) * Math.min(1, sec * 6);
+    const upm = this.height / 1.81; // world units per metre of the 1.81 m base body
+    const v = this.speed;
+    // Locomotion: clips play at the rate that keeps the feet planted.
+    if (air === 'fly') m.setLoop(speed01 > 0.1 ? 'fly' : 'hover', speed01 > 0.1 ? THREE.MathUtils.clamp(v / (2.6 * upm), 0.7, 1.6) : 1);
+    else if (air === 'jump') {
+      if (this.air === 'ground') m.play('jump', 2.2);
+      m.setLoop('fall');
+    } else {
+      if (this.air === 'jump' && v < 60) m.play('land', 2.4);
+      if (v > 290) m.setLoop('sprint', THREE.MathUtils.clamp(v / (8.25 * upm), 0.75, 1.4));
+      else if (v > 95) m.setLoop('run', THREE.MathUtils.clamp(v / (5.36 * upm), 0.7, 1.4));
+      else if (v > 14 && speed01 > 0.05) m.setLoop('formal', THREE.MathUtils.clamp(v / (0.97 * upm), 0.8, 2));
+      else m.setLoop(this.combatMs > 0 ? 'stance' : 'idle');
+    }
+    this.air = air;
+    this.combatMs = Math.max(0, this.combatMs - dt);
+    if (this.punch > this.lastPunch + 0.3 || this.cast > this.lastCast + 0.3) this.combatMs = 4000;
+    if (this.punch > this.lastPunch + 0.3) m.play(this.punchSide > 0 ? 'attack' : 'jab', 1.7);
+    if (this.cast > this.lastCast + 0.3) m.play('cast', 1.5);
     this.lastPunch = this.punch;
     this.lastCast = this.cast;
     m.update(dt / 1000);
-    const want = air === 'fly' ? 0.15 : 0;
-    this.lean += (want - this.lean) * Math.min(1, dt * 0.008);
-    m.obj.rotation.x = this.lean;
-    let wingFlap = Math.sin(timeMs * 0.003) * 0.12;
-    if (air !== 'ground') { this.flap += dt * (air === 'fly' ? 0.012 : 0.02); wingFlap = Math.sin(this.flap) * 0.7; }
-    for (let i = 0; i < this.wings.length; i++) this.wings[i].rotation.y = (i === 0 ? -1 : 1) * (0.35 + wingFlap);
+    // Body language: lean into speed, bank into turns, pitch into flight.
+    const fwd = air === 'fly' ? 0.12 : air === 'ground' ? Math.min(0.1, Math.max(0, v - 200) / 1500) : 0;
+    const bank = air === 'ground' ? THREE.MathUtils.clamp(-this.turn * v * 0.00006, -0.14, 0.14) : THREE.MathUtils.clamp(-this.turn * 0.12, -0.35, 0.35);
+    const k = Math.min(1, sec * 7);
+    this.lean += (fwd - this.lean) * k;
+    this.bank += (bank - this.bank) * k;
+    m.obj.rotation.set(this.lean, 0, this.bank);
+    // Wings: folded back on the ground (never hiding the body), spread and beating in the air.
+    const spreadT = air === 'ground' ? 0 : 1;
+    this.spread += (spreadT - this.spread) * Math.min(1, sec * 4);
+    this.flap += sec * (air === 'fly' ? 5 + v * 0.004 : air === 'jump' ? 9 : 1.6);
+    const beat = Math.sin(this.flap) * (0.08 + this.spread * 0.55);
+    const sweep = 1.05 - this.spread * 0.75;
+    for (let i = 0; i < this.wings.length; i++) {
+      const w = this.wings[i];
+      w.rotation.y = (i === 0 ? -1 : 1) * (sweep + beat);
+      w.rotation.x = 0.25 * (1 - this.spread);
+      const sc = 0.78 + this.spread * 0.22;
+      w.parent!.scale.copy(this.wingBase[i]).multiplyScalar(sc);
+    }
     this.core.rotation.y = timeMs * 0.002;
-    // Coat tails trail behind with speed.
-    if (this.coat) this.coat.rotation.x = -Math.min(0.55, sp * 0.4 + (air === 'fly' ? 0.35 : 0)) + Math.sin(timeMs * 0.004) * 0.02;
     this.core.scale.setScalar(1 + 0.15 * Math.sin(timeMs * 0.006));
+    // Coat tails trail behind with speed and sway with the stride.
+    for (const t of this.coatTails) t.rotation.x = -Math.min(0.5, v * 0.001 + (air === 'fly' ? 0.4 : air === 'jump' ? 0.2 : 0)) + Math.sin(timeMs * 0.004) * 0.02;
     this.root.scale.set(1, this.form, 1);
   }
+
 }
 
 export const hasAnimeHero = (): boolean => hasModel('heroBody') && hasModel('heroAnims');

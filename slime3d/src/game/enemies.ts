@@ -10,6 +10,10 @@ import type { Bus } from '../core/bus';
 import type { Player } from './player';
 import type { Fx } from './fx';
 import { sfx } from '../systems/audio';
+import { ground, CRATER } from '../world/terrain';
+import type { Ui } from '../ui/ui';
+
+const inCrater = (x: number, y: number): boolean => x > CRATER.x && x < CRATER.x + CRATER.w && y > CRATER.y && y < CRATER.y + CRATER.h;
 
 const RED_HULL = new THREE.MeshBasicMaterial({ color: 0xff3b3b, side: THREE.BackSide });
 
@@ -37,6 +41,11 @@ export interface Enemy {
   y: number;
   vx: number;
   vy: number;
+  /** Set at spawn: crater mobs never leave the crater, outside mobs never enter it. */
+  crater: boolean;
+  /** World height of the feet (terrain, or the eagle's flight). */
+  h: number;
+  dying: number;
   /** Visual-only: lift/scale while being swallowed. */
   lift: number;
   scale: number;
@@ -49,19 +58,21 @@ export class Enemies {
   readonly group = new THREE.Group();
 
   constructor(private s: RunState, private zone: ZoneDef, private player: Player, private fx: Fx,
-    private bus: Bus, private clock: Clock) {}
+    private bus: Bus, private clock: Clock, private ui: Ui) {}
+
+  setZone(z: ZoneDef): void { this.zone = z; }
 
   spawn(species: Species, x: number, y: number, wave = false): Enemy {
     const def = SPECIES[species];
     const stats = ENEMIES[species];
     const rig = buildEnemy(species);
-    rig.root.position.set(x, 0, y);
+    rig.root.position.set(x, ground(x, y), y);
     this.group.add(rig.root);
     const e: Enemy = {
       species, def, rig, hp: stats.hp, maxHp: stats.hp, spawnX: x, spawnY: y,
       active: true, captured: false, wave, weakened: false,
       wanderA: this.fx.rand() * Math.PI * 2, wanderT: 0, windup: 0, cooldown: 0, slowMs: 0, knockMs: 0, hitMs: 0, flashT: 0,
-      x, y, vx: 0, vy: 0, lift: 0, scale: 0.01, hull: OUTLINE,
+      x, y, vx: 0, vy: 0, lift: 0, scale: 0.01, hull: OUTLINE, crater: inCrater(x, y), h: ground(x, y), dying: 0,
     };
     // Pop in.
     this.clock.tween(e, { to: { scale: 1 }, ms: 380, ease: (t) => { const c = 1.70158; return 1 + (c + 1) * (t - 1) ** 3 + c * (t - 1) ** 2; } });
@@ -74,7 +85,7 @@ export class Enemies {
     let best: Enemy | null = null;
     let bd = range;
     for (const e of this.list) {
-      if (!e.active || e.captured) continue;
+      if (!e.active || e.captured || e.dying > 0) continue;
       const d = Math.hypot(e.x - x, e.y - y) - e.def.radius;
       if (d < bd) { bd = d; best = e; }
     }
@@ -87,10 +98,14 @@ export class Enemies {
     return n;
   }
 
-  /** Gulpable enemies never drop below 1 HP: a skill is never lost to overkill. */
+  /**
+   * Every mob can be killed (mana only). Weakened mobs (<=30% HP) can be gulped for their
+   * skill instead. Gulpable bosses never drop below 1 HP: their objective needs the gulp.
+   */
   damage(e: Enemy, amount: number, knockAngle?: number, knock = 0): void {
-    if (!e.active || e.captured) return;
+    if (!e.active || e.captured || e.dying > 0) return;
     e.hp -= amount;
+    this.ui.damage(amount, e.x, e.h + e.rig.height + 6, e.y, amount >= JUICE.bigHitDealt);
     sfx.hit();
     const big = amount >= JUICE.bigHitDealt;
     this.fx.shake(big ? 0.45 : 0.15);
@@ -102,18 +117,30 @@ export class Enemies {
     }
     e.hitMs = 90;
     e.rig.pivot.scale.set(1.25, 0.75, 1.25); // squash, springs back in update
-    if (e.def.gulpable) {
-      e.hp = Math.max(ENEMY_AI.gulpableMinHp, e.hp);
-      if (!e.weakened && e.hp <= e.maxHp * PLAYER.weakenedThreshold) {
-        e.weakened = true;
-        this.fx.ring(e.x, e.y, 0xffffff, e.def.radius * 2.6, 500, 1.6);
-      }
-    } else if (e.hp <= 0) {
-      this.kill(e);
+    if (e.def.gulpable && e.def.boss) e.hp = Math.max(ENEMY_AI.gulpableMinHp, e.hp);
+    if (e.hp <= 0) return this.die(e);
+    if (e.def.gulpable && !e.weakened && e.hp <= e.maxHp * PLAYER.weakenedThreshold) {
+      e.weakened = true;
+      this.fx.ring(e.x, e.y, 0xffffff, e.def.radius * 2.6, 500, 1.6);
     }
   }
 
   slow(e: Enemy, ms: number): void { e.slowMs = ms; }
+
+  /** Killed in combat: topple over and sink, then the kill rewards. */
+  private die(e: Enemy): void {
+    e.dying = 1;
+    e.vx = 0;
+    e.vy = 0;
+    this.fx.hitStop(50);
+    const tilt = { t: 0 };
+    this.clock.tween(tilt, { to: { t: 1 }, ms: 520, ease: (t) => t * t, onDone: () => this.kill(e) });
+    this.fx.add(() => {
+      e.rig.pivot.rotation.z = tilt.t * 1.5;
+      e.lift = -tilt.t * e.rig.height * 0.35;
+      return tilt.t < 1 && e.active;
+    });
+  }
 
   kill(e: Enemy): void {
     if (!e.active) return;
@@ -150,7 +177,7 @@ export class Enemies {
   private setHull(e: Enemy, m: THREE.Material): void {
     if (e.hull === m) return;
     e.hull = m;
-    for (const h of e.rig.hulls) h.material = m;
+    for (const h of e.rig.hulls) { h.material = m; h.visible = m !== OUTLINE; }
   }
 
   update(dt: number, timeMs: number): void {
@@ -160,8 +187,9 @@ export class Enemies {
     const b = this.zone.bounds;
     for (const e of this.list) {
       const root = e.rig.root;
-      if (e.captured) {
-        root.position.set(e.x, e.lift, e.y);
+      if (e.captured || e.dying > 0) {
+        if (e.dying > 0) { root.position.set(e.x, e.h + e.lift, e.y); continue; }
+        root.position.set(e.x, this.player.h + e.lift, e.y);
         root.scale.setScalar(Math.max(0.001, e.scale));
         root.rotation.y += dt * 0.02;
         continue;
@@ -181,9 +209,14 @@ export class Enemies {
       this.setHull(e, hull);
 
       this.step(e, dt, pr);
-      e.x = Math.max(b.x + 10, Math.min(b.x + b.w - 10, e.x + e.vx * s));
-      e.y = Math.max(b.y + 10, Math.min(b.y + b.h - 10, e.y + e.vy * s));
-      root.position.set(e.x, 0, e.y);
+      const nx = Math.max(b.x + 10, Math.min(b.x + b.w - 10, e.x + e.vx * s));
+      const ny = Math.max(b.y + 10, Math.min(b.y + b.h - 10, e.y + e.vy * s));
+      if (inCrater(nx, ny) === e.crater) { e.x = nx; e.y = ny; } else { e.vx = 0; e.vy = 0; e.wanderT = 0; }
+      const g = ground(e.x, e.y);
+      // The storm eagle circles above the ground and dives when it attacks.
+      const air = e.species === 'stormEagle' ? (e.windup > 0 ? 20 : 90 + 20 * Math.sin(timeMs * 0.002)) : 0;
+      e.h += (g + air - e.h) * Math.min(1, dt * 0.02);
+      root.position.set(e.x, e.h, e.y);
       root.scale.setScalar(e.scale);
       if (moving) {
         const want = Math.atan2(e.vx, e.vy);
@@ -203,7 +236,8 @@ export class Enemies {
     if (e.slowMs > 0) speed *= 1 - SKILLS.stickyThread.slowPct;
     const dx = p.x - e.x;
     const dy = p.y - e.y;
-    const d = Math.hypot(dx, dy);
+    const above = Math.max(0, p.h - (e.h + e.rig.height));
+    const d = Math.hypot(dx, dy) + above;
     const aggro = e.wave ? Infinity : ENEMY_AI.aggroRange;
     const contact = e.def.radius * 0.9 + pr + 6;
 
@@ -216,7 +250,8 @@ export class Enemies {
       e.rig.pivot.position.z = -0.25 * e.def.radius * (1 - e.windup / ENEMY_AI.windupMs);
       if (e.windup <= 0) {
         e.rig.pivot.position.z = 0.35 * e.def.radius;
-        if (!p.dead && d < contact + 14) p.hurt(stats.damage, e.species);
+        if (d > 1) { e.knockMs = 140; e.vx = (dx / d) * speed * 2.2; e.vy = (dy / d) * speed * 2.2; }
+        if (!p.dead && d < contact + 26) p.hurt(stats.damage, e.species);
         e.cooldown = AI_TUNING.attackCooldownMs;
       }
       return;
@@ -231,8 +266,11 @@ export class Enemies {
         return;
       }
       const k = d > 1 ? speed / d : 0;
-      e.vx = dx * k;
-      e.vy = dy * k;
+      const flank = (e.species === 'flameWolf' || e.species === 'soldier') && d > contact * 2.5 ? ((e.spawnX * 7 + e.spawnY) % 3 - 1) * 0.7 : 0;
+      const c = Math.cos(flank);
+      const sn = Math.sin(flank);
+      e.vx = (dx * c - dy * sn) * k;
+      e.vy = (dx * sn + dy * c) * k;
       if (d < contact) { e.vx = 0; e.vy = 0; e.rig.pivot.rotation.y = Math.atan2(dx, dy); }
     } else {
       e.wanderT -= dt;

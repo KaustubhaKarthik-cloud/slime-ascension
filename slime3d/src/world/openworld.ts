@@ -1,0 +1,415 @@
+import * as THREE from 'three';
+import { Sky } from 'three/examples/jsm/objects/Sky.js';
+import { buildCaveLayout, buildForestLayout, mulberry32, type LayoutItem } from '../data/layout';
+import { toon, glow, GEO } from '../render/materials';
+import {
+  ground, slope, fbm, WORLD_SIZE, CRATER, GATE, VILLAGE_C, HIGHLANDS, FOREST, LAKE, WATER_Y,
+} from './terrain';
+
+/** Solid circle in sim space; `top` = world height of its top, so you can fly over it. */
+export interface Collider { x: number; y: number; r: number; top?: number }
+
+const CAVE_OFF = { x: 600, y: 4300 };
+const FOREST_OFF = { x: 1000, y: 2600 };
+
+/** Instances per (geometry, material); one InstancedMesh each. */
+class Batch {
+  private sets = new Map<string, { geo: THREE.BufferGeometry; mat: THREE.Material; m: THREE.Matrix4[]; c: THREE.Color[]; shadow: boolean }>();
+  private q = new THREE.Quaternion();
+  private e = new THREE.Euler();
+  private v = new THREE.Vector3();
+  private s = new THREE.Vector3();
+
+  add(key: string, geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number,
+    sx: number, sy: number, sz: number, ry = 0, color = 0xffffff, shadow = true, rx = 0, rz = 0): void {
+    let set = this.sets.get(key);
+    if (!set) { set = { geo, mat, m: [], c: [], shadow }; this.sets.set(key, set); }
+    this.q.setFromEuler(this.e.set(rx, ry, rz));
+    set.m.push(new THREE.Matrix4().compose(this.v.set(x, y, z), this.q, this.s.set(sx, sy, sz)));
+    set.c.push(new THREE.Color(color));
+  }
+
+  build(group: THREE.Group): void {
+    for (const s of this.sets.values()) {
+      const im = new THREE.InstancedMesh(s.geo, s.mat, s.m.length);
+      s.m.forEach((m, i) => im.setMatrixAt(i, m));
+      s.c.forEach((c, i) => im.setColorAt(i, c));
+      im.castShadow = s.shadow;
+      im.receiveShadow = true;
+      im.computeBoundingSphere();
+      group.add(im);
+    }
+  }
+}
+
+// Shared refined geometries.
+const TRUNK = new THREE.CylinderGeometry(0.55, 1, 1, 8).translate(0, 0.5, 0);
+const BLOB = new THREE.IcosahedronGeometry(1, 1);
+const PINE = new THREE.ConeGeometry(1, 1, 9).translate(0, 0.5, 0);
+const ROCK = new THREE.DodecahedronGeometry(1, 1);
+const CRYSTAL = new THREE.OctahedronGeometry(1, 0);
+const BLADES = (() => {
+  // Three crossed grass blades.
+  const pos: number[] = [];
+  for (let i = 0; i < 3; i++) {
+    const a = (i / 3) * Math.PI;
+    const cx = Math.cos(a) * 0.35;
+    const cz = Math.sin(a) * 0.35;
+    pos.push(-cx, 0, -cz, cx, 0, cz, cx * 0.2, 1, cz * 0.2);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.computeVertexNormals();
+  return g;
+})();
+
+const LOOK = {
+  day: { sunEl: 38, sunAz: 140, sunColor: 0xfff1dc, sunI: 2.0, hemiSky: 0xbfd8ff, hemiGround: 0x5a4a32, hemiI: 0.9, fog: 0xa9c6e0, turb: 5, ray: 1.2, exp: 0.55 },
+  dusk: { sunEl: 3, sunAz: 245, sunColor: 0xff8a4c, sunI: 1.6, hemiSky: 0x6a5aa8, hemiGround: 0x2a1a3a, hemiI: 0.55, fog: 0x4a3558, turb: 9, ray: 3, exp: 0.42 },
+};
+
+/** The whole open world: terrain, sky, light, decor, water, colliders, the crater gate. */
+export class OpenWorld {
+  readonly group = new THREE.Group();
+  readonly colliders: Collider[] = [];
+  readonly sun = new THREE.DirectionalLight();
+  readonly hemi = new THREE.HemisphereLight();
+  private sky = new Sky();
+  private fog = new THREE.Fog(0xa9c6e0, 1900, 5600);
+  private pmrem: THREE.PMREMGenerator;
+  private env: THREE.WebGLRenderTarget | null = null;
+  private envScene = new THREE.Scene();
+  private sunDir = new THREE.Vector3();
+  private crystalMat = glow(0x6fd3ff, 1.6).clone();
+  private gate: { mesh: THREE.Mesh; col: Collider }[] = [];
+  private water: THREE.Mesh;
+  dusk = 0;
+  private c1 = new THREE.Color();
+  private c2 = new THREE.Color();
+
+  constructor(private scene: THREE.Scene, private gl: THREE.WebGLRenderer, quality: 'low' | 'high') {
+    scene.fog = this.fog;
+    this.pmrem = new THREE.PMREMGenerator(gl);
+    this.sky.scale.setScalar(16000);
+    this.group.add(this.sky);
+    this.group.add(this.terrain());
+
+    // Water
+    const wmat = new THREE.MeshStandardMaterial({ color: 0x2a6b8a, roughness: 0.08, metalness: 0.3, transparent: true, opacity: 0.82 });
+    this.water = new THREE.Mesh(new THREE.CircleGeometry(LAKE.r + 120, 64).rotateX(-Math.PI / 2), wmat);
+    this.water.position.set(LAKE.x, WATER_Y, LAKE.y);
+    this.water.receiveShadow = true;
+    this.group.add(this.water);
+
+    const b = new Batch();
+    const rng = mulberry32(2026);
+    this.regions(b, rng);
+    this.wilds(b, rng, quality === 'high' ? 1 : 0.55);
+    this.buildGate(b);
+    b.build(this.group);
+
+    this.hemi.position.set(0, 1, 0);
+    this.sun.castShadow = quality === 'high';
+    this.sun.shadow.mapSize.set(2048, 2048);
+    const sc = this.sun.shadow.camera;
+    sc.left = -650; sc.right = 650; sc.top = 650; sc.bottom = -650; sc.near = 10; sc.far = 3000;
+    this.sun.shadow.bias = -0.0006;
+    this.sun.shadow.normalBias = 1.5;
+    this.group.add(this.hemi, this.sun, this.sun.target);
+    this.applyLook(true);
+    scene.add(this.group);
+  }
+
+  // ---------- terrain ----------
+  private terrain(): THREE.Mesh {
+    const N = 240;
+    const geo = new THREE.PlaneGeometry(WORLD_SIZE, WORLD_SIZE, N, N).rotateX(-Math.PI / 2).translate(WORLD_SIZE / 2, 0, WORLD_SIZE / 2);
+    const pos = geo.attributes.position as THREE.BufferAttribute;
+    const col = new Float32Array(pos.count * 3);
+    const c = new THREE.Color();
+    const grass = new THREE.Color(0x4f8a3a);
+    const grass2 = new THREE.Color(0x7aa24a);
+    const dirt = new THREE.Color(0x8a6a48);
+    const rock = new THREE.Color(0x7d7a78);
+    const snow = new THREE.Color(0xe8eef5);
+    const cave = new THREE.Color(0x4a5368);
+    const orange = new THREE.Color(0xb5763f);
+    const sand = new THREE.Color(0xcdb98a);
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i);
+      const z = pos.getZ(i);
+      const h = ground(x, z);
+      pos.setY(i, h);
+      const sl = slope(x, z);
+      const n = fbm(x * 0.01, z * 0.01, 2);
+      c.copy(grass).lerp(grass2, n);
+      const inCrater = x > CRATER.x - 20 && x < CRATER.x + CRATER.w + 20 && z > CRATER.y - 20 && z < CRATER.y + CRATER.h + 20;
+      if (inCrater) c.copy(cave).lerp(rock, n * 0.4);
+      const hl = x > HIGHLANDS.x && z < HIGHLANDS.y + HIGHLANDS.h && x < HIGHLANDS.x + HIGHLANDS.w + 200;
+      if (hl && !inCrater) c.lerp(orange, 0.8);
+      const dv = Math.hypot(x - VILLAGE_C.x, z - VILLAGE_C.y);
+      if (dv < 360) c.lerp(dirt, 0.75 * (1 - Math.max(0, dv - 250) / 110));
+      const dl = Math.hypot(x - LAKE.x, z - LAKE.y);
+      if (dl < 720 && h < 12) c.lerp(sand, 0.8);
+      if (sl > 0.65) c.lerp(rock, Math.min(1, (sl - 0.65) * 2.5));
+      if (h > 520) c.lerp(snow, Math.min(1, (h - 520) / 160));
+      col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
+    }
+    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    geo.computeVertexNormals();
+    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, map: grainTexture() });
+    const m = new THREE.Mesh(geo, mat);
+    m.receiveShadow = true;
+    return m;
+  }
+
+  // ---------- authored regions (crater + forest), from the tested 2D layouts ----------
+  private regions(b: Batch, rng: () => number): void {
+    for (const it of buildCaveLayout(1234)) this.decor(b, { ...it, x: it.x + CAVE_OFF.x, y: it.y + CAVE_OFF.y }, rng);
+    const v = { x: 800, y: 700 };
+    for (const it of buildForestLayout(4321, v, 320)) {
+      const w = { ...it, x: it.x + FOREST_OFF.x, y: it.y + FOREST_OFF.y };
+      if (Math.hypot(w.x - VILLAGE_C.x, w.y - VILLAGE_C.y) < 380) continue;
+      this.decor(b, w, rng);
+    }
+    // Cliff boulders crowning the crater rim.
+    const per = 2 * (CRATER.w + CRATER.h);
+    for (let d = 0; d < per; d += 70) {
+      let x: number; let z: number;
+      if (d < CRATER.w) { x = CRATER.x + d; z = CRATER.y - 70; }
+      else if (d < CRATER.w + CRATER.h) { x = CRATER.x + CRATER.w + 70; z = CRATER.y + d - CRATER.w; }
+      else if (d < 2 * CRATER.w + CRATER.h) { x = CRATER.x + CRATER.w - (d - CRATER.w - CRATER.h); z = CRATER.y + CRATER.h + 70; }
+      else { x = CRATER.x - 70; z = CRATER.y + CRATER.h - (d - 2 * CRATER.w - CRATER.h); }
+      if (Math.abs(x - GATE.x) < 150 && z < CRATER.y) continue;
+      const s = 50 + rng() * 60;
+      b.add('cliff', ROCK, toon(0xffffff, 0, 1, 0.95), x, ground(x, z) + s * 0.4, z, s, s * (1.2 + rng()), s, rng() * 6, rng() < 0.5 ? 0x6e6a68 : 0x85807a);
+    }
+  }
+
+  /** Procedural wilds: forests by noise, pines on the heights, rocks, grass, flowers. */
+  private wilds(b: Batch, rng: () => number, density: number): void {
+    const avoid = (x: number, z: number): boolean => {
+      if (Math.hypot(x - VILLAGE_C.x, z - VILLAGE_C.y) < 460) return true;
+      if (Math.hypot(x - LAKE.x, z - LAKE.y) < LAKE.r + 60) return true;
+      if (x > CRATER.x - 200 && x < CRATER.x + CRATER.w + 200 && z > CRATER.y - 200 && z < CRATER.y + CRATER.h + 200) return true;
+      if (Math.abs(x - 1745) < 110 && z > 3700 && z < 4500) return true; // corridor
+      return x > FOREST.x - 40 && x < FOREST.x + FOREST.w + 40 && z > FOREST.y - 40 && z < FOREST.y + FOREST.h + 40;
+    };
+    const trees = Math.floor(1500 * density);
+    for (let i = 0; i < trees * 3 && this.colliders.length < trees + 400; i++) {
+      const x = 200 + rng() * (WORLD_SIZE - 400);
+      const z = 200 + rng() * (WORLD_SIZE - 400);
+      if (avoid(x, z)) continue;
+      const dens = fbm(x * 0.0016 + 11, z * 0.0016 + 5);
+      if (dens < 0.5 || rng() > (dens - 0.45) * 2.4) continue;
+      const h = ground(x, z);
+      if (h < 4 || slope(x, z) > 0.9) continue;
+      const s = 40 + rng() * 45;
+      if (h > 200) this.pine(b, x, h, z, s, rng);
+      else this.broadleaf(b, x, h, z, s, rng);
+    }
+    for (let i = 0; i < 520 * density; i++) {
+      const x = 200 + rng() * (WORLD_SIZE - 400);
+      const z = 200 + rng() * (WORLD_SIZE - 400);
+      if (avoid(x, z)) continue;
+      const s = 10 + rng() * 40 * (rng() < 0.15 ? 2.5 : 1);
+      const h = ground(x, z);
+      b.add('rock', ROCK, toon(0xffffff, 0, 1, 0.92), x, h + s * 0.2, z, s, s * (0.5 + rng() * 0.4), s * (0.7 + rng() * 0.5), rng() * 6, rng() < 0.5 ? 0x8b9096 : 0x9a8f84);
+      if (s > 22) this.colliders.push({ x, y: z, r: s * 0.85, top: h + s * 0.7 });
+    }
+    // Grass and flowers (no collision).
+    const grassN = Math.floor(9000 * density);
+    for (let i = 0; i < grassN; i++) {
+      const x = 100 + rng() * (WORLD_SIZE - 200);
+      const z = 100 + rng() * (WORLD_SIZE - 200);
+      const h = ground(x, z);
+      if (h < 2 || h > 380 || slope(x, z) > 0.7) continue;
+      if (x > CRATER.x - 10 && x < CRATER.x + CRATER.w + 10 && z > CRATER.y - 10 && z < CRATER.y + CRATER.h + 10) continue;
+      const s = 6 + rng() * 10;
+      const g = 0.75 + rng() * 0.5;
+      b.add('grass', BLADES, toon(0xffffff, 0, 1, 1), x, h, z, s, s * (1 + rng()), s, rng() * 6, new THREE.Color(0.16 * g, 0.36 * g, 0.1 * g).getHex(), false);
+      if (rng() < 0.08) {
+        const fc = [0xf2c14e, 0xe87aa1, 0xffffff, 0xb388ff][Math.floor(rng() * 4)];
+        b.add('flower', GEO.sphereLo, toon(0xffffff), x + 4, h + s * 0.9, z, 2.2, 1.6, 2.2, 0, fc, false);
+      }
+    }
+  }
+
+  private broadleaf(b: Batch, x: number, h: number, z: number, s: number, rng: () => number): void {
+    const ry = rng() * 6;
+    const g = 0.8 + rng() * 0.4;
+    b.add('trunk', TRUNK, toon(0xffffff, 0, 1, 0.95), x, h, z, 0.13 * s, s * 1.05, 0.13 * s, ry, 0x6b4a2b);
+    b.add('leaf', BLOB, toon(0xffffff, 0, 1, 0.85), x, h + 1.25 * s, z, 0.78 * s, 0.62 * s, 0.78 * s, ry, new THREE.Color(0.12 * g, 0.3 * g, 0.1 * g).getHex());
+    b.add('leaf', BLOB, toon(0xffffff, 0, 1, 0.85), x - 0.25 * s, h + 1.6 * s, z + 0.1 * s, 0.55 * s, 0.48 * s, 0.55 * s, ry + 1, new THREE.Color(0.16 * g, 0.36 * g, 0.12 * g).getHex());
+    b.add('leaf', BLOB, toon(0xffffff, 0, 1, 0.85), x + 0.3 * s, h + 1.45 * s, z - 0.2 * s, 0.5 * s, 0.42 * s, 0.5 * s, ry + 2, new THREE.Color(0.2 * g, 0.42 * g, 0.14 * g).getHex());
+    this.colliders.push({ x, y: z, r: 0.2 * s + 6, top: h + 2.1 * s });
+  }
+
+  private pine(b: Batch, x: number, h: number, z: number, s: number, rng: () => number): void {
+    const g = 0.8 + rng() * 0.3;
+    const col = new THREE.Color(0.13 * g, 0.32 * g, 0.2 * g).getHex();
+    b.add('trunk', TRUNK, toon(0xffffff, 0, 1, 0.95), x, h, z, 0.1 * s, s * 0.6, 0.1 * s, 0, 0x5a3e26);
+    for (let k = 0; k < 3; k++) {
+      b.add('pine', PINE, toon(0xffffff, 0, 1, 0.9), x, h + s * (0.35 + k * 0.55), z, s * (0.75 - k * 0.18), s * 0.9, s * (0.75 - k * 0.18), rng() * 6, col);
+    }
+    this.colliders.push({ x, y: z, r: 0.15 * s + 6, top: h + 2.1 * s });
+  }
+
+  private decor(b: Batch, it: LayoutItem, rng: () => number): void {
+    const s = it.size;
+    const { x, y } = it;
+    const h = ground(x, y);
+    const ry = rng() * 6;
+    switch (it.kind) {
+      case 'stalagmite':
+        b.add('stal', PINE, toon(0xffffff, 0, 1, 0.9), x, h, y, 0.5 * s, 3 * s, 0.5 * s, ry, 0x4a5368);
+        b.add('stal', PINE, toon(0xffffff, 0, 1, 0.9), x + 0.6 * s, h, y + 0.2 * s, 0.28 * s, 1.5 * s, 0.28 * s, ry, 0x5a6378);
+        this.colliders.push({ x, y, r: it.collisionRadius, top: h + 3 * s });
+        break;
+      case 'crystal': {
+        b.add('crbase', ROCK, toon(0xffffff, 0, 1, 0.9), x, h + 0.1 * s, y, 0.7 * s, 0.3 * s, 0.7 * s, ry, 0x2e3442);
+        const n = s < 36 ? 3 : s < 48 ? 4 : 5;
+        for (let i = 0; i < n; i++) {
+          const a = ry + (i / n) * Math.PI * 2;
+          const tilt = i === 0 ? 0 : 0.35 + rng() * 0.3;
+          const len = (i === 0 ? 1.15 : 0.6 + rng() * 0.3) * s;
+          const ox = i === 0 ? 0 : Math.cos(a) * 0.3 * s;
+          const oz = i === 0 ? 0 : Math.sin(a) * 0.3 * s;
+          b.add('crystal', CRYSTAL, this.crystalMat, x + ox, h + 0.45 * len, y + oz, 0.16 * s, 0.6 * len, 0.16 * s, 0, 0xffffff, false, Math.sin(a) * tilt, -Math.cos(a) * tilt);
+        }
+        this.colliders.push({ x, y, r: it.collisionRadius, top: h + s });
+        break;
+      }
+      case 'pool':
+        b.add('pool', GEO.disc, glow(0x1f6d7c, 0.9), x, h + 0.6, y, s, 1, s * 0.6, 0, 0xffffff, false, -Math.PI / 2);
+        break;
+      case 'pebble':
+        b.add('pebble', ROCK, toon(0xffffff, 0, 1, 0.9), x, h + 0.2 * s, y, 0.35 * s, 0.25 * s, 0.35 * s, ry, 0x5a6378);
+        break;
+      case 'tree':
+        this.broadleaf(b, x, ground(x, y + s * 0.85), y + s * 0.85, s, rng);
+        break;
+      case 'burntTree':
+        b.add('trunk', TRUNK, toon(0xffffff, 0, 1, 0.95), x, h, y, 0.07 * s, 1.6 * s, 0.07 * s, ry, 0x3a2e28);
+        this.colliders.push({ x, y, r: it.collisionRadius, top: h + 1.6 * s });
+        break;
+      case 'bush':
+        b.add('bush', BLOB, toon(0xffffff, 0, 1, 0.85), x, h + 0.35 * s, y, 0.75 * s, 0.55 * s, 0.75 * s, ry, 0x2f6b34);
+        b.add('berry', GEO.sphereLo, toon(0xe87aa1), x + 0.3 * s, h + 0.75 * s, y + 0.3 * s, 0.09 * s, 0.09 * s, 0.09 * s, 0, 0xffffff, false);
+        break;
+      case 'flower':
+        b.add('flower', GEO.sphereLo, toon(0xffffff), x, h + 3, y, 2.2, 1.6, 2.2, 0, 0xf2c14e, false);
+        break;
+      case 'tuft':
+        b.add('grass', BLADES, toon(0xffffff, 0, 1, 1), x, h, y, s * 0.5, s, s * 0.5, ry, 0x4c9146, false);
+        break;
+      case 'rock':
+      case 'boulder': {
+        const k = it.kind === 'boulder' ? 1 : 0.7;
+        b.add('rock', ROCK, toon(0xffffff, 0, 1, 0.92), x, h + 0.3 * s, y, s * k, 0.7 * s * k, 0.85 * s * k, ry, it.kind === 'boulder' ? 0x9a7a5c : 0x8b9096);
+        if (it.collisionRadius > 0) this.colliders.push({ x, y, r: it.collisionRadius, top: h + s });
+        break;
+      }
+    }
+  }
+
+  /** Boulders sealing the crater's north passage. They crumble when the dragon names you. */
+  private buildGate(_b: Batch): void {
+    const mat = toon(0x6e6a68, 0, 1, 0.95);
+    for (let i = 0; i < 5; i++) {
+      const x = GATE.x - 100 + i * 50;
+      const z = GATE.y - 30 - (i % 2) * 20;
+      const s = 46 + (i % 3) * 10;
+      const m = new THREE.Mesh(ROCK, mat);
+      m.position.set(x, ground(x, z) + s * 0.6, z);
+      m.scale.set(s, s * 1.4, s);
+      m.rotation.y = i;
+      m.castShadow = true;
+      m.receiveShadow = true;
+      this.group.add(m);
+      const col = { x, y: z, r: s * 0.9, top: 9999 };
+      this.colliders.push(col);
+      this.gate.push({ mesh: m, col });
+    }
+  }
+
+  get gateOpen(): boolean { return this.gate.length === 0; }
+
+  /** Returns the gate rocks so the caller can animate them crumbling. */
+  openGate(): THREE.Mesh[] {
+    const out = this.gate.map((g) => g.mesh);
+    for (const g of this.gate) this.colliders.splice(this.colliders.indexOf(g.col), 1);
+    this.gate.length = 0;
+    return out;
+  }
+
+  // ---------- light / sky ----------
+  private applyLook(regenEnv: boolean): void {
+    const a = LOOK.day;
+    const d = LOOK.dusk;
+    const k = this.dusk;
+    const L = (p: number, q: number): number => p + (q - p) * k;
+    const col = (p: number, q: number): THREE.Color => this.c1.setHex(p).lerp(this.c2.setHex(q), k);
+    const el = THREE.MathUtils.degToRad(90 - L(a.sunEl, d.sunEl));
+    const az = THREE.MathUtils.degToRad(L(a.sunAz, d.sunAz));
+    this.sunDir.setFromSphericalCoords(1, el, az);
+    const u = this.sky.material.uniforms;
+    u.sunPosition.value.copy(this.sunDir);
+    u.turbidity.value = L(a.turb, d.turb);
+    u.rayleigh.value = L(a.ray, d.ray);
+    u.mieCoefficient.value = 0.005;
+    u.mieDirectionalG.value = 0.8;
+    this.sun.color.copy(col(a.sunColor, d.sunColor));
+    this.sun.intensity = L(a.sunI, d.sunI);
+    this.hemi.color.copy(col(a.hemiSky, d.hemiSky));
+    this.hemi.groundColor.copy(col(a.hemiGround, d.hemiGround));
+    this.hemi.intensity = L(a.hemiI, d.hemiI);
+    this.fog.color.copy(col(a.fog, d.fog));
+    this.gl.toneMappingExposure = L(a.exp, d.exp) * 2;
+    if (regenEnv) {
+      // Image-based lighting from the sky itself (rebuilt only at the ends of the dusk lerp).
+      const sky2 = this.sky.clone();
+      this.envScene.clear();
+      this.envScene.add(sky2);
+      this.env?.dispose();
+      this.env = this.pmrem.fromScene(this.envScene);
+      this.scene.environment = this.env.texture;
+      this.scene.environmentIntensity = L(0.14, 0.08); // the sky PMREM holds an HDR sun disc: keep IBL subtle
+    }
+  }
+
+  /** Sun and its shadow box follow the player; crystals pulse. */
+  update(px: number, py: number, timeMs: number): void {
+    const gy = ground(px, py);
+    this.sun.position.set(px + this.sunDir.x * 1500, gy + this.sunDir.y * 1500, py + this.sunDir.z * 1500);
+    this.sun.target.position.set(px, gy, py);
+    this.crystalMat.color.setHex(0x6fd3ff).multiplyScalar(1.3 + 0.6 * Math.sin(timeMs * 0.002));
+    (this.water.material as THREE.MeshStandardMaterial).opacity = 0.8 + 0.04 * Math.sin(timeMs * 0.001);
+  }
+
+  setDusk(k: number, final = false): void {
+    this.dusk = k;
+    this.applyLook(final);
+  }
+
+  /** Lower quality: no shadows. */
+  setQuality(q: 'low' | 'high'): void { this.sun.castShadow = q === 'high'; }
+}
+
+function grainTexture(): THREE.CanvasTexture {
+  const cv = document.createElement('canvas');
+  cv.width = cv.height = 128;
+  const g = cv.getContext('2d')!;
+  const img = g.createImageData(128, 128);
+  const r = mulberry32(5);
+  for (let i = 0; i < 128 * 128; i++) {
+    const v = 200 + r() * 55;
+    img.data[i * 4] = v; img.data[i * 4 + 1] = v; img.data[i * 4 + 2] = v; img.data[i * 4 + 3] = 255;
+  }
+  g.putImageData(img, 0, 0);
+  const t = new THREE.CanvasTexture(cv);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.repeat.set(120, 120);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}

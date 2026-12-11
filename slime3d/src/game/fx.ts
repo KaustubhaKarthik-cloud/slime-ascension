@@ -6,6 +6,10 @@ import type { Renderer } from '../render/renderer';
 import type { Ui } from '../ui/ui';
 import { mulberry32 } from '../data/layout';
 import { sfx } from '../systems/audio';
+import { ground } from '../world/terrain';
+
+/** Live player position, so effects at the player follow it into the air. */
+export const PLAYER_AT = { x: NaN, y: NaN, h: 0 };
 
 interface Particle {
   active: boolean;
@@ -13,7 +17,7 @@ interface Particle {
   vx: number; vy: number; vz: number;
   life: number; max: number; size: number;
   gravity: number;
-  homing: { x: number; z: number } | null;
+  homing: { x: number; z: number; y?: number } | null;
 }
 
 interface Ring { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; t: number; ms: number; r: number; active: boolean }
@@ -68,6 +72,11 @@ export class Fx {
 
   rand(): number { return this.rng(); }
 
+  /** World height that effect y-offsets are relative to: the player's feet, else the ground. */
+  base(x: number, z: number): number {
+    return x === PLAYER_AT.x && z === PLAYER_AT.y ? PLAYER_AT.h : ground(x, z);
+  }
+
   private take(): number {
     for (let i = 0; i < this.parts.length; i++) if (!this.parts[i].active) return i;
     return -1; // cap reached: skip, never allocate
@@ -75,6 +84,7 @@ export class Fx {
 
   /** Spherical burst at a ground point. hot > 1 blooms. */
   burst(x: number, z: number, color: number, count: number, speed: number, lifeMs: number, size = 3, y = 12, hot = 1.6, gravity = 0.35): void {
+    y += this.base(x, z);
     for (let n = 0; n < count; n++) {
       const i = this.take();
       if (i < 0) return;
@@ -90,6 +100,7 @@ export class Fx {
 
   /** One particle with explicit velocity (trails, embers, sparks). */
   emit(x: number, y: number, z: number, vx: number, vy: number, vz: number, color: number, lifeMs: number, size: number, hot = 1.6, gravity = 0): void {
+    y += this.base(x, z);
     const i = this.take();
     if (i < 0) return;
     Object.assign(this.parts[i], { active: true, x, y, z, vx, vy, vz, life: lifeMs, max: lifeMs, size, gravity, homing: null });
@@ -102,7 +113,7 @@ export class Fx {
       const i = this.take();
       if (i < 0) return;
       const a = this.rng() * Math.PI * 2;
-      Object.assign(this.parts[i], { active: true, x, y: 14, z, vx: Math.cos(a) * 90, vy: 120 + this.rng() * 60, vz: Math.sin(a) * 90,
+      Object.assign(this.parts[i], { active: true, x, y: this.base(x, z) + 14, z, vx: Math.cos(a) * 90, vy: 120 + this.rng() * 60, vz: Math.sin(a) * 90,
         life: 1100, max: 1100, size: 3.2, gravity: 0, homing: target });
       this.colors[i].setHex(0x6fd3ff).multiplyScalar(2.2);
     }
@@ -116,7 +127,7 @@ export class Fx {
     r.ms = ms;
     r.r = radius;
     r.mat.color.setHex(color).multiplyScalar(hot);
-    r.mesh.position.set(x, 1.5, z);
+    r.mesh.position.set(x, this.base(x, z) + 2.5, z);
     r.mesh.visible = true;
   }
 
@@ -161,13 +172,13 @@ export class Fx {
       if (p.homing && p.life < p.max - 250) {
         const k = Math.min(1, s * 7);
         p.vx += ((p.homing.x - p.x) * 8 - p.vx) * k;
-        p.vy += ((22 - p.y) * 8 - p.vy) * k;
+        p.vy += (((p.homing.y ?? 22) - p.y) * 8 - p.vy) * k;
         p.vz += ((p.homing.z - p.z) * 8 - p.vz) * k;
         if (Math.abs(p.homing.x - p.x) + Math.abs(p.homing.z - p.z) < 10) { p.life = 0; sfx.orb(); }
       }
       p.vy -= p.gravity * 1000 * s;
       p.x += p.vx * s;
-      p.y = Math.max(1, p.y + p.vy * s);
+      p.y += p.vy * s;
       p.z += p.vz * s;
       const k = p.homing ? 1 : Math.min(1, (p.life / p.max) * 1.6);
       const sc = p.size * k;

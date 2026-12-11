@@ -28,8 +28,11 @@ export const FOLLOWERS = {
 
 export const COSTS = { nameGoblin: 50, nameOgre: 200, herbMana: 10, crystalMana: 10, repeatGulpHeal: 8 };
 export const EVOLUTION = { seedLifetimeMana: 800, awakeningSouls: 30 };
-export const ENEMY_SPEED = { slow: 90, medium: 140, fast: 190, veryFast: 250 };
-export const ENEMY_AI = { aggroRange: 260, windupMs: 350, weakenedSpeedMult: 0.5, gulpableMinHp: 1 };
+// Team request (3D rework): mobs ~1.35x quicker and they notice you from further away.
+export const ENEMY_SPEED = { slow: 125, medium: 190, fast: 255, veryFast: 330 };
+export const ENEMY_AI = { aggroRange: 400, windupMs: 320, weakenedSpeedMult: 0.5, gulpableMinHp: 1 };
+/** 3D movement. */
+export const MOVE = { gravity: 1500, jump: 560, sprint: 1.6, fly: 520, flyLord: 720, flyVertical: 340, maxStepSlope: 1.25 };
 export const HEAL = { herb: 20 };
 export const SEED = { playerSpeedMult: 1.15 };
 

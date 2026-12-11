@@ -1,0 +1,81 @@
+import * as THREE from 'three';
+import type { Renderer } from '../render/renderer';
+import { ground } from '../world/terrain';
+
+/**
+ * Third-person spring-arm camera with mouse look, and a first-person mode (V).
+ * Sim (x, y) is world (x, z). Arm length comes from the renderer rig (tweened per stage).
+ */
+export class CameraRig {
+  yaw = Math.PI;   // looking north (-z) at the start
+  pitch = 0.32;    // radians, positive = looking down
+  fpp = false;
+  sensitivity = 1;
+  invertY = false;
+  private pos = new THREE.Vector3();
+  private look = new THREE.Vector3();
+  private dist = 0;
+  private fwd = new THREE.Vector3();
+
+  constructor(private r: Renderer) {}
+
+  /** Mouse delta in pixels. */
+  turn(dx: number, dy: number): void {
+    const k = 0.0022 * this.sensitivity;
+    this.yaw -= dx * k;
+    this.pitch += dy * k * (this.invertY ? -1 : 1);
+    this.pitch = Math.max(this.fpp ? -1.35 : -0.55, Math.min(1.35, this.pitch));
+  }
+
+  /** Horizontal forward (sim x, y) of the camera: W moves this way. */
+  forward2(): { x: number; y: number } {
+    return { x: -Math.sin(this.yaw), y: -Math.cos(this.yaw) };
+  }
+
+  /** Full 3D aim direction (unit). */
+  aim(out: THREE.Vector3): THREE.Vector3 {
+    return this.r.camera.getWorldDirection(out);
+  }
+
+  /** px, py = sim position; pz = body world height; eye = eye height above pz. */
+  update(px: number, py: number, pz: number, eye: number, realMs: number, snap = false): void {
+    const c = this.r.camera;
+    const { dist, lift } = this.r.rig;
+    const cp = Math.cos(this.pitch);
+    this.fwd.set(-Math.sin(this.yaw) * cp, -Math.sin(this.pitch), -Math.cos(this.yaw) * cp);
+    if (this.fpp) {
+      this.pos.set(px, pz + eye, py);
+      c.position.copy(this.pos);
+      c.lookAt(this.look.copy(this.pos).add(this.fwd));
+      this.r.shake(realMs);
+      return;
+    }
+    const tx = px;
+    const ty = pz + lift;
+    const tz = py;
+    // Spring arm: shorten when terrain is in the way (sampled along the arm).
+    let want = dist;
+    for (let i = 1; i <= 6; i++) {
+      const d = (dist * i) / 6;
+      const x = tx - this.fwd.x * d;
+      const y = ty - this.fwd.y * d;
+      const z = tz - this.fwd.z * d;
+      if (y < ground(x, z) + 6) { want = Math.max(12, (dist * (i - 1)) / 6); break; }
+    }
+    const k = snap ? 1 : 1 - Math.exp(-realMs * (want < this.dist ? 0.03 : 0.006));
+    this.dist += (want - this.dist) * k;
+    this.pos.set(tx - this.fwd.x * this.dist, ty - this.fwd.y * this.dist, tz - this.fwd.z * this.dist);
+    const gy = ground(this.pos.x, this.pos.z) + 5;
+    if (this.pos.y < gy) this.pos.y = gy;
+    c.position.copy(this.pos);
+    c.lookAt(this.look.set(tx, ty, tz));
+    this.r.shake(realMs);
+  }
+
+  /** Cinematic orbit (menus, transformation). */
+  orbit(cx: number, cy: number, cz: number, radius: number, height: number, angle: number): void {
+    const c = this.r.camera;
+    c.position.set(cx + Math.sin(angle) * radius, cy + height, cz + Math.cos(angle) * radius);
+    c.lookAt(cx, cy + height * 0.25, cz);
+  }
+}

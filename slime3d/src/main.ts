@@ -1,9 +1,11 @@
 import './style.css';
 import { Renderer } from './render/renderer';
 import { Input } from './core/input';
+import { CameraRig } from './core/camera';
 import { Ui } from './ui/ui';
+import { Menu, type Settings } from './ui/menu';
 import { RUN, newRun } from './systems/state';
-import { Zone } from './game/zone';
+import { Game } from './game/game';
 import { Ending } from './game/ending';
 import { unlockAudio } from './systems/audio';
 
@@ -11,65 +13,73 @@ unlockAudio();
 
 const r = new Renderer(document.getElementById('app')!);
 const ui = new Ui(r);
-const input = new Input();
+const input = new Input(r.gl.domElement);
+const cam = new CameraRig(r);
 
-let zone: Zone | null = null;
+let game: Game | null = null;
 let ending: Ending | null = null;
-let title: HTMLDivElement | null = null;
 
-function load(titleMode = false): void {
-  zone?.dispose();
-  zone = new Zone(r, ui, RUN.s, input, (end) => {
-    if (end) {
-      zone?.dispose();
-      zone = null;
-      ending = new Ending(r, ui, RUN.s);
-      return;
-    }
-    RUN.s.zone = (RUN.s.zone + 1) as 2 | 3;
-    load();
-  }, titleMode);
-}
+const apply = (s: Settings): void => {
+  cam.sensitivity = s.sensitivity;
+  cam.invertY = s.invertY;
+  r.setQuality(s.quality);
+  game?.c.world.setQuality(s.quality);
+};
 
-function newGame(): void {
+function newRunGame(): void {
+  game?.dispose();
   ending?.dispose();
   ending = null;
   ui.clearVoice();
   RUN.s = newRun();
-  load();
+  game = new Game(r, ui, RUN.s, input, cam, menu.settings.quality, () => {
+    game?.dispose();
+    game = null;
+    input.unlock();
+    ending = new Ending(r, ui, RUN.s);
+  });
 }
 
-// Title screen: the live cave behind, the tiny slime idling in a slow orbit.
-RUN.s = newRun();
-load(true);
-title = ui.overlay(`
-  <div class="title">
-    <h1>SLIME <span>to</span> DEMON LORD</h1>
-    <p class="tagline">Every legend starts as something small.</p>
-    <div class="controls">
-      <div><kbd>WASD</kbd> move</div><div><kbd>Space</kbd> attack</div>
-      <div><kbd>E</kbd> gulp</div><div><kbd>Q</kbd> name</div>
-      <div><kbd>1-4</kbd> skill</div><div><kbd>P</kbd> pause</div>
-    </div>
-    <p class="go">Press Space to begin your small beginning</p>
-  </div>`);
+const menu = new Menu(ui.root, {
+  play: () => { input.enabled = true; game?.start(); input.lock(); },
+  resume: () => { input.enabled = true; game?.setPaused(false); input.lock(); },
+  quit: () => { newRunGame(); input.enabled = false; },
+  apply,
+});
+apply(menu.settings);
+input.enabled = false;
+newRunGame();
 
-input.on(['Space', 'KeyJ'], () => {
-  if (title) {
-    title.classList.add('out');
-    const t = title;
-    setTimeout(() => t.remove(), 700);
-    title = null;
-    zone?.start();
+const openPause = (): void => {
+  if (!game?.started || game.leaving || menu.open) return;
+  game.setPaused(true);
+  input.enabled = false;
+  menu.pause();
+};
+// Browsers swallow Esc while the pointer is locked: losing the lock opens the pause menu.
+input.onLockChange = (locked) => { if (!locked) openPause(); };
+r.gl.domElement.addEventListener('click', () => { if (game?.started && !menu.open) input.lock(); });
+
+input.on(['Mouse0', 'KeyJ'], () => game?.attack());
+input.on(['Mouse2', 'KeyE', 'KeyK'], () => game?.gulpKey());
+input.on(['KeyQ', 'KeyL'], () => game?.nameKey());
+input.on(['Space'], () => game?.jump());
+input.onDoubleTap = (code) => { if (code === 'Space') game?.fly(); };
+['Digit1', 'Digit2', 'Digit3', 'Digit4'].forEach((k, i) => input.on([k], () => game?.select(i)));
+input.on(['KeyV'], () => { cam.fpp = !cam.fpp; });
+input.on(['KeyR'], () => {
+  if (ending?.done) {
+    newRunGame();
+    input.enabled = false;
+    menu.main();
     return;
   }
-  zone?.attack();
+  game?.ultimate();
 });
-input.on(['KeyE', 'KeyK'], () => zone?.gulpKey());
-input.on(['KeyQ', 'KeyL'], () => zone?.nameKey());
-['Digit1', 'Digit2', 'Digit3', 'Digit4'].forEach((k, i) => input.on([k], () => zone?.select(i)));
-input.on(['KeyP', 'Escape'], () => zone?.togglePause());
-input.on(['KeyR'], () => { if (ending?.done) newGame(); });
+input.on(['Escape', 'KeyP'], () => {
+  if (menu.open && game?.paused) { menu.show(false); game.setPaused(false); input.enabled = true; input.lock(); }
+  else openPause();
+});
 
 let last = performance.now();
 let fpsAcc = 0;
@@ -81,18 +91,21 @@ r.gl.setAnimationLoop((now) => {
   fpsAcc += realMs;
   fpsN++;
   if (fpsAcc > 1000) { stats.fps = Math.round((fpsN * 1000) / fpsAcc); fpsAcc = 0; fpsN = 0; }
-  zone?.update(realMs);
+  game?.update(realMs);
   ending?.update(realMs);
   r.render(realMs);
 });
 
 if (import.meta.env.DEV) {
   (window as unknown as { game: unknown }).game = {
-    get zone() { return zone; },
+    get zone() { return game; },
     get ending() { return ending; },
     get s() { return RUN.s; },
     stats,
     r,
-    newGame,
+    cam,
+    menu,
+    input,
+    newGame: newRunGame,
   };
 }

@@ -4,6 +4,9 @@ import { LINES, type LineKey } from '../data/lines';
 import type { RunState } from '../systems/state';
 import { sfx } from '../systems/audio';
 import type { Renderer } from '../render/renderer';
+import { ground } from '../world/terrain';
+
+interface Pop { e: HTMLDivElement; x: number; y: number; z: number; age: number }
 
 const STAGE_TITLE = ['', 'Slime', 'Named Slime', 'Demon Lord Seed', 'True Demon Lord'];
 export const stageTitle = (stage: number): string => STAGE_TITLE[stage];
@@ -55,7 +58,10 @@ export class Ui {
   private bannerS: HTMLDivElement;
   private flashEl: HTMLDivElement;
   private fadeEl: HTMLDivElement;
-  private pauseEl: HTMLDivElement;
+  private compassEl: HTMLDivElement;
+  private crosshair: HTMLDivElement;
+  private pops: Pop[] = [];
+  private popLayer: HTMLDivElement;
   private vignette: HTMLDivElement;
   private prompts: TagPool;
   private names: TagPool;
@@ -99,12 +105,12 @@ export class Ui {
     this.bannerS = el('div', 'bs', this.banner);
     this.flashEl = el('div', 'flash', this.root);
     this.fadeEl = el('div', 'fade', this.root);
-    this.pauseEl = el('div', 'pause', this.root);
-    this.pauseEl.innerHTML = '<div>PAUSED</div><small>P or Esc to resume</small>';
+    this.popLayer = el('div', 'world', this.root);
+    this.crosshair = el('div', 'crosshair', this.hud);
+    this.compassEl = el('div', 'compass', this.hud);
   }
 
   showHud(on: boolean): void { this.hud.style.display = on ? '' : 'none'; }
-  setPaused(on: boolean): void { this.pauseEl.classList.toggle('on', on); }
   setDusk(k: number): void { this.vignette.style.opacity = `${0.35 + 0.4 * k}`; }
 
   /** Full-screen colour flash. reduce-flash: alpha capped, never more than ~3/s by design. */
@@ -182,7 +188,7 @@ export class Ui {
   endWorld(): void { this.prompts.end(); this.names.end(); this.bars.end(); }
 
   private place(e: HTMLElement, x: number, y: number, z: number): boolean {
-    this.r.toScreen(x, y, z, this.pt);
+    this.r.toScreen(x, y + ground(x, z), z, this.pt);
     if (!this.pt.visible) { e.style.display = 'none'; return false; }
     e.style.transform = `translate(${this.pt.x.toFixed(1)}px, ${this.pt.y.toFixed(1)}px) translate(-50%, -100%)`;
     return true;
@@ -209,6 +215,46 @@ export class Ui {
     e.classList.toggle('weak', weakened);
     this.place(e, x, y, z);
   }
+
+  /** Floating damage number at an absolute world point. */
+  damage(n: number, x: number, y: number, z: number, big: boolean): void {
+    let p = this.pops.find((q) => q.age < 0);
+    if (!p) {
+      if (this.pops.length >= 24) return;
+      p = { e: el('div', 'dmg', this.popLayer), x: 0, y: 0, z: 0, age: -1 };
+      this.pops.push(p);
+    }
+    Object.assign(p, { x: x + (Math.random() - 0.5) * 10, y, z, age: 0 });
+    p.e.textContent = `${Math.round(n)}`;
+    p.e.classList.toggle('big', big);
+    p.e.style.display = '';
+  }
+
+  /** Real ms: rise and fade the damage numbers. */
+  updatePops(realMs: number): void {
+    for (const p of this.pops) {
+      if (p.age < 0) continue;
+      p.age += realMs;
+      const k = p.age / 750;
+      if (k >= 1) { p.age = -1; p.e.style.display = 'none'; continue; }
+      this.r.toScreen(p.x, p.y + k * 30, p.z, this.pt);
+      if (!this.pt.visible) { p.e.style.display = 'none'; continue; }
+      p.e.style.display = '';
+      p.e.style.opacity = `${1 - k * k}`;
+      p.e.style.transform = `translate(${this.pt.x.toFixed(1)}px, ${this.pt.y.toFixed(1)}px) translate(-50%, -100%) scale(${1 + 0.4 * Math.max(0, 1 - k * 5)})`;
+    }
+  }
+
+  /** Objective compass: rel = angle of the target relative to the camera (0 = ahead). */
+  compass(rel: number | null, dist: number): void {
+    if (rel === null) { this.compassEl.style.display = 'none'; return; }
+    this.compassEl.style.display = '';
+    const deg = (rel * 180) / Math.PI;
+    const t = `<span style="transform:rotate(${deg.toFixed(0)}deg)">▲</span> ${Math.round(dist / 10)} m`;
+    if (this.compassEl.innerHTML !== t) this.compassEl.innerHTML = t;
+  }
+
+  showCrosshair(on: boolean): void { this.crosshair.style.display = on ? '' : 'none'; }
 
   updateHud(s: RunState, cd: CooldownView, objective: string, tier: number): void {
     this.hpFill.style.width = `${Math.max(0, s.hp) / PLAYER.maxHp * 100}%`;
@@ -241,9 +287,12 @@ export class Ui {
     }
     const sel = SKILL_SLOTS[s.selected];
     const hand = s.skills.includes(sel) ? SKILL_NAMES[sel] : 'Body Bump';
+    const melee = s.stage >= 3 ? 'Punch' : 'Body Bump';
+    const hand2 = hand === 'Body Bump' ? melee : hand;
+    const fly = s.stage >= 3 ? '  ·  Space×2: fly' : '';
     this.ult.innerHTML = s.hasBigGulp
-      ? (ultReady ? '<b class="ready">SPACE · BIG GULP READY</b>' : `Big Gulp ${ultCd}s  ·  Space: ${hand}`)
-      : `Space: ${hand}`;
+      ? (ultReady ? `<b class="ready">R · BIG GULP READY</b>  ·  Click: ${hand2}` : `Big Gulp ${ultCd}s  ·  Click: ${hand2}${fly}`)
+      : `Click: ${hand2}${fly}`;
   }
 
   /** Title / end overlays share one element. */

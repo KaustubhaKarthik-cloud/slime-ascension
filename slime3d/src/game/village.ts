@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { VILLAGE } from '../data/zones';
+import { VILLAGE_C, VILLAGE_H } from '../world/terrain';
 import { toon, glow, GEO, mesh, outline } from '../render/materials';
 import type { Ctx } from './ctx';
 import type { RunState } from '../systems/state';
@@ -15,8 +15,8 @@ export function villageTier(s: RunState): 0 | 1 | 2 | 3 {
 
 interface Piece { obj: THREE.Object3D; tier: number; collider?: number }
 
-const X = VILLAGE.x;
-const Z = VILLAGE.y;
+const X = VILLAGE_C.x;
+const Z = VILLAGE_C.y;
 
 function hut(r: number, lit: boolean, roof = 0xb58f4a): THREE.Group {
   const g = new THREE.Group();
@@ -160,8 +160,8 @@ export class Village {
   private windows: THREE.Mesh[] = [];
 
   constructor(private c: Ctx) {
-    this.group.position.set(X, 0, Z);
-    const lit = c.zone.dusk;
+    this.group.position.set(X, VILLAGE_H, Z);
+    const lit = false;
     const P = (obj: THREE.Object3D, tier: number, x: number, z: number, ry = 0, collider = 0): void => {
       obj.position.set(x, 0, z);
       obj.rotation.y = ry;
@@ -229,7 +229,7 @@ export class Village {
     for (const p of this.pieces) {
       if (p.tier > t || p.obj.visible) continue;
       p.obj.visible = true;
-      if (p.collider) this.c.world.colliders.push({ x: X + p.obj.position.x, y: Z + p.obj.position.z, r: p.collider });
+      if (p.collider) this.c.world.colliders.push({ x: X + p.obj.position.x, y: Z + p.obj.position.z, r: p.collider, top: VILLAGE_H + 140 });
       if (!animate) continue;
       const delay = n++ * 90;
       const o = p.obj;

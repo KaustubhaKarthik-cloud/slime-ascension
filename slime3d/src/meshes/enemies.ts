@@ -175,7 +175,7 @@ function human(r: number, captain: boolean): Rig {
   if (captain) {
     part(arm, GEO.box, glow(0xe8ecf0, 1.15), 0, 0.55 * r, 0.1 * r, 0.08 * r, 1.1 * r, 0.03 * r);
     part(arm, GEO.box, glow(0xffc93c, 1.2), 0, 0, 0.1 * r, 0.35 * r, 0.06 * r, 0.06 * r);
-    const cape = part(p, GEO.plane, new THREE.MeshToonMaterial({ color: 0x5e1414, side: THREE.DoubleSide }), 0, 0.95 * r, -0.45 * r, 1.0 * r, 1.4 * r, 1);
+    const cape = part(p, GEO.plane, new THREE.MeshStandardMaterial({ color: 0x5e1414, side: THREE.DoubleSide, roughness: 0.9 }), 0, 0.95 * r, -0.45 * r, 1.0 * r, 1.4 * r, 1);
     cape.rotation.x = 0.15;
     part(p, GEO.sphere, toon(0xd62828), 0, 2.15 * r, -0.05 * r, 0.1 * r, 0.25 * r, 0.22 * r);
   } else {

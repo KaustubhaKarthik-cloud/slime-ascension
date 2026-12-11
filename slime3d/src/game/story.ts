@@ -9,6 +9,10 @@ import type { Ctx } from './ctx';
 import { firstTime } from '../systems/state';
 import { stageTitle } from '../ui/ui';
 import { sfx } from '../systems/audio';
+import { ground, CRATER } from '../world/terrain';
+import { CHAPTERS } from '../data/world';
+
+const Z1 = CHAPTERS[1];
 
 const DRAGON_R = 170;
 
@@ -16,7 +20,7 @@ const DRAGON_R = 170;
 export function stageCamera(c: Ctx, stage: number, ms = 1800): void {
   const cam = STAGE_CAMERA[stage];
   c.clock.kill(c.r.rig);
-  c.clock.tween(c.r.rig, { to: { height: cam.height, back: cam.back }, ms, ease: (t) => (t < 0.5 ? 2 * t * t : 1 - ((-2 * t + 2) ** 2) / 2) });
+  c.clock.tween(c.r.rig, { to: { dist: cam.dist, lift: cam.lift }, ms, ease: (t) => (t < 0.5 ? 2 * t * t : 1 - ((-2 * t + 2) ** 2) / 2) });
 }
 
 /** Light column + burst used by evolutions and the Awakening. */
@@ -31,10 +35,11 @@ function pillar(c: Ctx, color: number, ms = 1400): void {
   fx.add((dt) => {
     t += dt;
     const p = t / ms;
-    m.position.set(player.x, 300, player.y);
+    m.position.set(player.x, player.h + 300, player.y);
     const w = player.radius * (1.4 + 0.6 * Math.sin(p * Math.PI)) * (1 - p * 0.6);
     m.scale.set(w, 600, w);
-    mat.opacity = 0.55 * (1 - p);
+    mat.opacity = 0.3 * (1 - p) * (1 - p);
+    mat.depthWrite = false;
     if (p >= 1) { c.root.remove(m); mat.dispose(); return false; }
     return true;
   });
@@ -62,8 +67,9 @@ export class Evolution {
     const { s, player, fx, ui, bus } = c;
     if (s.stage >= stage) return;
     s.stage = stage;
-    player.setStage(stage);
     sfx.evolve();
+    if (stage === 3) this.transform();
+    else player.setStage(stage);
     fx.slowMo();
     const col = stage === 4 ? 0xffd166 : 0x7b61ff;
     pillar(c, col);
@@ -80,6 +86,29 @@ export class Evolution {
       ui.say('threat', 1);
     }
     bus.emit('evolution', stage);
+  }
+
+  /**
+   * Slime -> humanoid: the body stretches into a jelly column of light, and the new form
+   * rises out of it, under slow motion with the camera orbiting.
+   */
+  private transform(): void {
+    const c = this.c;
+    const { player, fx, clock, bus } = c;
+    player.frozen = true;
+    fx.slowMo(2600, 0.45);
+    bus.emit('cinematic', 2600);
+    const k = { t: 0 };
+    clock.tween(player, { to: { stretch: 1.6 }, ms: 520 });
+    clock.after(560, () => {
+      player.setStage(3);
+      const b = player.body!;
+      b.form = 0.05;
+      fx.burst(player.x, player.y, 0x9fe8ff, 24, 260, 900, 3.4, 30);
+      clock.tween(k, { to: { t: 1 }, ms: 900, ease: (t) => 1 - (1 - t) ** 3,
+        onDone: () => { b.form = 1; player.stretch = 0; player.frozen = false; } });
+      fx.add(() => { b.form = 0.05 + 0.95 * k.t; return k.t < 1; });
+    });
   }
 
   /** The Awakening: slow motion, gold light, followers face the player, then Big Gulp. */
@@ -114,13 +143,13 @@ export class Dragon {
   private open = 0;
 
   constructor(private c: Ctx) {
-    const d = c.zone.dragon!;
+    const d = Z1.dragon!;
     const dr = dragon(DRAGON_R);
-    dr.root.position.set(d.x, 0, d.y);
+    dr.root.position.set(d.x, ground(d.x, d.y), d.y);
     this.eye = dr.eye;
     this.lid = dr.lid;
     this.group.add(dr.root);
-    const b = c.zone.bounds;
+    const b = CRATER;
     const mat = glow(0x7b61ff, 1.6, 0.35).clone();
     mat.side = THREE.DoubleSide;
     mat.blending = THREE.AdditiveBlending;
@@ -137,13 +166,15 @@ export class Dragon {
       this.group.add(post);
     }
     c.player.barrierX = d.barrierX;
+    this.barrier.position.y = ground(d.barrierX, b.y + b.h / 2) + 45;
+    this.group.children.forEach((o) => { if (o !== this.barrier && o !== dr.root) o.position.y += ground(d.barrierX, o.position.z); });
     if (c.s.stats.named) this.showExit();
     c.root.add(this.group);
   }
 
   refresh(): void {
-    const { player, zone, s, ui } = this.c;
-    if (this.exit && s.stats.exited === 0 && Math.hypot(player.x - zone.exit!.x, player.y - zone.exit!.y) < 50) {
+    const { player, s, ui } = this.c;
+    if (this.exit && s.stats.exited === 0 && Math.hypot(player.x - Z1.exit!.x, player.y - Z1.exit!.y) < 80) {
       s.stats.exited = 1;
       this.c.bus.emit('stats');
     }
@@ -151,16 +182,17 @@ export class Dragon {
   }
 
   drawPrompt(): void {
-    const { player, zone, s, ui } = this.c;
-    if (!s.stats.named && !this.busy && player.x > zone.dragon!.barrierX - DRAGON.interactRange && player.canAct) {
-      ui.prompt('E  speak to the Old Dragon', zone.dragon!.barrierX - 30, 70, player.y, true);
+    const { player, s, ui } = this.c;
+    if (!s.stats.named && !this.busy && this.near() && player.canAct) {
+      ui.prompt('E  speak to the Old Dragon', Z1.dragon!.barrierX - 30, 70, player.y, true);
     }
   }
 
   interact(): void {
     const c = this.c;
-    const { player, zone, s, ui, clock, fx, bus } = c;
-    if (this.busy || s.stats.named || player.x < zone.dragon!.barrierX - DRAGON.interactRange) return;
+    const { player, s, ui, clock, fx, bus } = c;
+    if (this.busy || s.stats.named || !this.near()) return;
+
     if (s.stats.items < 3 || !s.stats.waterBlade) return void ui.say('dragon_locked');
     this.busy = true;
     player.frozen = true;
@@ -168,7 +200,8 @@ export class Dragon {
     ui.flash('#ffd166', 400, 0.45);
     ui.say('dragon', 0);
     // Cinematic: the camera drops low to face the eye.
-    clock.tween(c.r.rig, { to: { height: 160, back: 260 }, ms: 900 });
+    clock.tween(c.r.rig, { to: { dist: 170, lift: 70 }, ms: 900 });
+    bus.emit('cinematic', 3400);
     clock.after(1800, () => {
       s.stats.named = 1;
       bus.emit('dragon-named');
@@ -177,12 +210,39 @@ export class Dragon {
     clock.after(3400, () => {
       player.frozen = false;
       ui.say('dragon', 1);
+      this.openGate();
       this.showExit();
     });
   }
 
+  private near(): boolean {
+    const { player } = this.c;
+    return player.x > Z1.dragon!.barrierX - DRAGON.interactRange && player.y > CRATER.y && player.y < CRATER.y + CRATER.h;
+  }
+
+  /** The dragon's word cracks the rock gate in the north wall: boulders shake, sink and crumble. */
+  private openGate(): void {
+    const { world, fx, clock } = this.c;
+    if (world.gateOpen) return;
+    const rocks = world.openGate();
+    fx.shake(0.8);
+    sfx.bigGulpBoom();
+    rocks.forEach((m, i) => {
+      const y0 = m.position.y;
+      const k = { t: 0 };
+      clock.tween(k, { to: { t: 1 }, ms: 1400, delay: i * 120, ease: (t) => t * t,
+        onDone: () => { m.parent?.remove(m); } });
+      fx.add(() => {
+        m.position.y = y0 - k.t * 160;
+        m.rotation.z = Math.sin(k.t * 40) * 0.05 * (1 - k.t);
+        if (fx.rand() < 0.3) fx.burst(m.position.x, m.position.z, 0x8b8178, 2, 160, 700, 5, 10, 1, 0.5);
+        return k.t < 1;
+      });
+    });
+  }
+
   private showExit(): void {
-    const e = this.c.zone.exit!;
+    const e = Z1.exit!;
     const g = new THREE.Group();
     const beam = new THREE.Mesh(GEO.cyl, glow(0xfff3b0, 1.8, 0.35));
     beam.position.y = 200;
@@ -192,14 +252,14 @@ export class Dragon {
     ring.position.y = 2;
     ring.scale.setScalar(46);
     g.add(beam, ring);
-    g.position.set(e.x, 0, e.y);
+    g.position.set(e.x, ground(e.x, e.y), e.y);
     this.exit = g;
     this.group.add(g);
   }
 
   update(dt: number, timeMs: number): void {
-    const { player, zone, s } = this.c;
-    const near = Math.abs(player.x - zone.dragon!.barrierX) < DRAGON.eyeOpenRange || s.stats.named > 0;
+    const { player, s } = this.c;
+    const near = (Math.abs(player.x - Z1.dragon!.barrierX) < DRAGON.eyeOpenRange && player.y > CRATER.y) || s.stats.named > 0;
     this.open += ((near ? 1 : 0) - this.open) * Math.min(1, dt * 0.004);
     this.lid.scale.y = DRAGON_R * 0.04 * (1 - this.open) + 0.01;
     this.lid.position.y = DRAGON_R * (0.3 + 0.03 * this.open);

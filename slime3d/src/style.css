@@ -83,3 +83,27 @@ kbd { display: inline-block; min-width: 26px; padding: 2px 7px; margin-right: 6p
 .final p { margin-top: 8px; font-size: 16px; color: #b388ff; }
 .final .line { color: #9fe8ff; font-style: italic; font-size: 19px; }
 .final .again { color: #fff; animation: pulse .8s infinite alternate; }
+
+/* 3D HUD additions */
+.crosshair { left: 50%; top: 50%; width: 22px; height: 22px; margin: -11px 0 0 -11px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, .75); box-shadow: 0 0 4px rgba(0, 0, 0, .6); }
+.crosshair::after { content: ''; position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px 0 0 -2px; border-radius: 50%; background: #ffd166; }
+.compass { left: 50%; top: 58px; transform: translateX(-50%); font-size: 14px; color: #ffd166; padding: 3px 12px; border-radius: 12px; background: rgba(11, 13, 20, .55); text-shadow: 0 1px 2px #000; }
+.compass span { display: inline-block; }
+.dmg { position: absolute; left: 0; top: 0; font: bold 18px Georgia, serif; color: #fff; text-shadow: 0 0 4px #000, 0 2px 0 #000; will-change: transform; }
+.dmg.big { font-size: 26px; color: #ffd166; }
+
+/* Menus */
+.menu { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; pointer-events: auto; background: radial-gradient(ellipse at 50% 45%, rgba(11, 13, 20, .15) 20%, rgba(11, 13, 20, .82) 80%); transition: opacity .6s; }
+.menu.dim { background: rgba(11, 13, 20, .7); }
+.menu h1 { font-size: clamp(42px, 7vw, 88px); color: #ffd166; letter-spacing: .05em; text-shadow: 0 0 30px rgba(255, 180, 60, .35), 0 5px 0 #1a0f2e; text-align: center; }
+.menu h1 span { font-size: .5em; color: #9fe8ff; font-style: italic; }
+.menu h2 { font-size: 34px; color: #ffd166; margin-bottom: 6px; }
+.menu .tagline { font-size: 20px; font-style: italic; color: #9fe8ff; margin: -4px 0 18px; }
+.menu button { width: 260px; padding: 11px 0; font: 20px Georgia, serif; color: #e8f6ff; background: rgba(11, 13, 20, .75); border: 1px solid rgba(126, 214, 242, .45); border-radius: 8px; cursor: pointer; transition: transform .12s, border-color .12s, color .12s; }
+.menu button:hover, .menu button:focus { color: #ffd166; border-color: #ffd166; transform: scale(1.04); outline: none; }
+.menu .panel { padding: 22px 30px; border-radius: 12px; background: rgba(11, 13, 20, .82); border: 1px solid rgba(126, 214, 242, .35); max-width: min(720px, 92vw); }
+.menu .ctl { display: grid; grid-template-columns: auto auto; gap: 7px 26px; font-size: 16px; }
+.menu label { display: flex; justify-content: space-between; align-items: center; gap: 18px; font-size: 17px; margin: 8px 0; min-width: 340px; }
+.menu input[type=range] { width: 170px; accent-color: #ffd166; }
+.menu .credits { font-size: 16px; line-height: 1.6; text-align: center; }
+.menu .hint { font-size: 14px; color: #9fb3c8; margin-top: 6px; }

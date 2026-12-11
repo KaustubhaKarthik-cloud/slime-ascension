@@ -6,12 +6,15 @@ import type { Enemy } from './enemies';
 import { Vfx } from './vfx';
 import { firstTime } from '../systems/state';
 import { sfx } from '../systems/audio';
+import { ground } from '../world/terrain';
 
 interface Projectile {
-  x: number; y: number; vx: number; vy: number;
+  x: number; y: number; h: number; vx: number; vy: number; vh: number;
   left: number; damage: number;
   mesh: THREE.Mesh;
   pellet: boolean;
+  /** Hugs the terrain (shot from the ground); aimed in 3D when shot from the air. */
+  follow: boolean;
   trail: number;
 }
 
@@ -30,16 +33,30 @@ export class Skills {
   };
   readonly vfx: Vfx;
   private shots: Projectile[] = [];
+  private combo = 2;
 
   constructor(private c: Ctx) {
     this.vfx = new Vfx(c.fx);
     c.root.add(this.vfx.group);
   }
 
+  /** Turn to face the crosshair (camera forward) before any attack. */
+  private faceAim(): void {
+    const { player, cam } = this.c;
+    player.facing = Math.atan2(-Math.cos(cam.yaw), -Math.sin(cam.yaw));
+    player.root.rotation.y = Math.atan2(Math.cos(player.facing), Math.sin(player.facing));
+  }
+
+  /** R: the finale ultimate, once unlocked. */
+  ultimate(): void {
+    const { s, player } = this.c;
+    if (player.canAct && s.hasBigGulp && this.cooldowns.bigGulp <= 0) this.bigGulp();
+  }
+
   cast(): void {
     const { s, player, ui } = this.c;
     if (!player.canAct) return;
-    if (s.hasBigGulp && this.cooldowns.bigGulp <= 0) return this.bigGulp();
+    this.faceAim();
     const id = SKILL_SLOTS[s.selected];
     if (s.skills.includes(id) && this.cooldowns[id] <= 0) {
       this.cooldowns[id] = SKILLS[id].cooldownMs;
@@ -60,6 +77,7 @@ export class Skills {
       if (!e.active || e.captured) continue;
       const a = Math.atan2(e.y - player.y, e.x - player.x);
       const d = Math.hypot(e.x - player.x, e.y - player.y) - e.def.radius - player.radius;
+      if (Math.abs(e.h - player.h) > 70 + e.rig.height) continue;
       if (d <= range && (d <= 0 || angleDiff(a, player.facing) <= half)) hit(e, a);
     }
   }
@@ -74,9 +92,13 @@ export class Skills {
     this.cooldowns.bodyBump = b.cooldownMs;
     sfx.bump();
     this.vfx.bump(player.x, player.y, player.facing, player.radius + 8);
-    player.gulpStretch(160);
-    this.cone(b.range, 120, (e, a) => {
-      enemies.damage(e, b.damage, a, b.knockback);
+    const body = player.body;
+    // Humanoid: a punch combo (left, right, heavy) instead of the slime's body bump.
+    const combo = body ? (this.combo = (this.combo + 1) % 3) : 0;
+    if (body) { body.punch = 1; body.punchSide = combo % 2 ? -1 : 1; } else player.gulpStretch(160);
+    const dmg = body ? (combo === 2 ? b.damage * 2.4 : b.damage * 1.5) : b.damage;
+    this.cone(b.range + (body ? 14 : 0), 120, (e, a) => {
+      enemies.damage(e, dmg, a, b.knockback * (combo === 2 ? 1.8 : 1));
       this.spark(e, 0xbfefff);
     });
   }
@@ -86,9 +108,15 @@ export class Skills {
     const w = SKILLS.waterBlade;
     const ang = player.facing;
     sfx.water();
+    if (player.body) player.body.cast = 1;
     const mesh = this.vfx.blade(ang);
-    this.shots.push({ x: player.x, y: player.y, vx: Math.cos(ang) * w.speed, vy: Math.sin(ang) * w.speed,
-      left: w.range, damage: w.damage, mesh, pellet: false, trail: 0 });
+    // On the ground the blade skims the terrain; in the air it follows the camera pitch.
+    const follow = player.onGround;
+    const pitch = follow ? 0 : this.c.cam.pitch - 0.12;
+    const cp = Math.cos(pitch);
+    this.shots.push({ x: player.x, y: player.y, h: player.h + player.height * 0.55,
+      vx: Math.cos(ang) * w.speed * cp, vy: Math.sin(ang) * w.speed * cp, vh: -Math.sin(pitch) * w.speed,
+      left: w.range * 1.4, damage: w.damage, mesh, pellet: false, follow, trail: 0 });
   }
 
   private sticky(): void {
@@ -122,14 +150,30 @@ export class Skills {
   private lightning(): void {
     const { player, enemies, fx } = this.c;
     const l = SKILLS.lightningStrike;
-    const e = enemies.nearest(player.x, player.y, l.range);
-    if (!e) return void sfx.cast(); // the cooldown is still spent, like any miss
+    const e = this.aimTarget(l.range * 1.3) ?? enemies.nearest(player.x, player.y, l.range);
+    if (!e) return void sfx.cast();
+    if (player.body) player.body.cast = 1; // the cooldown is still spent, like any miss
     sfx.lightning();
     this.vfx.lightning(e.x, e.y);
     fx.flash('#fff6c0', 120, 0.35);
     fx.shake(0.45);
     fx.hitStop(60);
     enemies.damage(e, l.damage);
+  }
+
+  /** The mob closest to the crosshair direction, in range. */
+  private aimTarget(range: number): Enemy | null {
+    const { player, enemies } = this.c;
+    let best: Enemy | null = null;
+    let bs = 0.6;
+    for (const e of enemies.list) {
+      if (!e.active || e.captured || e.dying > 0) continue;
+      const d = Math.hypot(e.x - player.x, e.y - player.y);
+      if (d > range) continue;
+      const score = angleDiff(Math.atan2(e.y - player.y, e.x - player.x), player.facing) + d / range * 0.2;
+      if (score < bs) { bs = score; best = e; }
+    }
+    return best;
   }
 
   /** Finale ultimate: swallows everything near the screen. */
@@ -179,8 +223,11 @@ export class Skills {
   firePellet(x: number, y: number, target: Enemy, speed: number, range: number, damage: number, tint: number): void {
     const a = Math.atan2(target.y - y, target.x - x);
     const mesh = this.vfx.pellet(tint);
-    mesh.position.set(x, 14, y);
-    this.shots.push({ x, y, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed, left: range, damage, mesh, pellet: true, trail: 0 });
+    const h = ground(x, y) + 14;
+    const t = Math.max(0.05, Math.hypot(target.x - x, target.y - y) / speed);
+    mesh.position.set(x, h, y);
+    this.shots.push({ x, y, h, vx: Math.cos(a) * speed, vy: Math.sin(a) * speed,
+      vh: (target.h + target.rig.height * 0.5 - h) / t, left: range, damage, mesh, pellet: true, follow: false, trail: 0 });
   }
 
   update(dt: number): void {
@@ -192,27 +239,31 @@ export class Skills {
     const { enemies, fx } = this.c;
     for (let i = this.shots.length - 1; i >= 0; i--) {
       const p = this.shots[i];
-      const step = Math.hypot(p.vx, p.vy) * s;
+      const step = Math.hypot(p.vx, p.vy, p.vh) * s;
       p.x += p.vx * s;
       p.y += p.vy * s;
+      p.h += p.vh * s;
       p.left -= step;
-      p.mesh.position.set(p.x, p.pellet ? 14 : 12, p.y);
+      const gy = ground(p.x, p.y);
+      if (p.follow) p.h = gy + 12;
+      p.mesh.position.set(p.x, p.h, p.y);
       if (!p.pellet) {
         p.trail += dt;
         while (p.trail > 18) {
           p.trail -= 18;
-          fx.emit(p.x + (fx.rand() - 0.5) * 14, 8 + fx.rand() * 8, p.y + (fx.rand() - 0.5) * 14, 0, 30, 0, 0x4fc3f7, 280, 2.2, 1.8, 0.2);
+          fx.emit(p.x + (fx.rand() - 0.5) * 14, p.h - gy + (fx.rand() - 0.5) * 8, p.y + (fx.rand() - 0.5) * 14, 0, 30, 0, 0x4fc3f7, 280, 2.2, 1.8, 0.2);
         }
       }
       let hit: Enemy | null = null;
       for (const e of enemies.list) {
-        if (e.active && !e.captured && Math.hypot(e.x - p.x, e.y - p.y) < e.def.radius + 10) { hit = e; break; }
+        if (e.active && !e.captured && e.dying === 0 && Math.hypot(e.x - p.x, e.y - p.y) < e.def.radius + 10
+          && Math.abs(p.h - (e.h + e.rig.height * 0.5)) < e.rig.height * 0.7 + 14) { hit = e; break; }
       }
       if (hit) {
         enemies.damage(hit, p.damage);
         this.spark(hit, p.pellet ? 0xffffff : 0x4fc3f7);
       }
-      if (hit || p.left <= 0) {
+      if (hit || p.left <= 0 || p.h < gy - 2) {
         if (p.pellet) this.vfx.endPellet(p.mesh);
         else this.vfx.endBlade(p.mesh);
         this.shots.splice(i, 1);

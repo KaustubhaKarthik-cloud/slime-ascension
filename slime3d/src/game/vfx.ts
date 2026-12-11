@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { ground } from '../world/terrain';
 import type { Fx } from './fx';
 
 /**
@@ -118,14 +119,15 @@ export class Vfx {
   bump(x: number, z: number, ang: number, r: number): void {
     const m = this.arcs.get();
     const mat = m.material as THREE.MeshBasicMaterial;
-    m.position.set(x, 2, z);
+    const by = this.fx.base(x, z);
+    m.position.set(x, by + 2 + r * 0.4, z);
     m.rotation.y = yawOf(ang);
     let t = 0;
     this.fx.add((dt) => {
       t += dt / 220;
       const e = 1 - (1 - Math.min(1, t)) ** 2;
       m.scale.setScalar(r + 40 * e);
-      m.position.set(x + Math.cos(ang) * 18 * e, 2, z + Math.sin(ang) * 18 * e);
+      m.position.set(x + Math.cos(ang) * 18 * e, by + 2 + r * 0.4, z + Math.sin(ang) * 18 * e);
       mat.opacity = 1 - Math.min(1, t);
       if (t >= 1) { this.arcs.put(m); return false; }
       return true;
@@ -141,7 +143,7 @@ export class Vfx {
   }
 
   endBlade(m: THREE.Mesh): void {
-    this.fx.burst(m.position.x, m.position.z, 0x4fc3f7, 8, 140, 380, 2.4, m.position.y);
+    this.fx.burst(m.position.x, m.position.z, 0x4fc3f7, 8, 140, 380, 2.4, m.position.y - this.fx.base(m.position.x, m.position.z));
     this.blades.put(m);
   }
 
@@ -162,7 +164,7 @@ export class Vfx {
     for (let i = 0; i < n; i++) {
       const m = this.rods.get();
       const a = ang - half + (2 * half * i) / (n - 1) + (this.fx.rand() - 0.5) * 0.08;
-      m.position.set(x, y, z);
+      m.position.set(x, y + this.fx.base(x, z), z);
       m.rotation.set(-0.06, yawOf(a), 0);
       rods.push(m);
     }
@@ -184,7 +186,7 @@ export class Vfx {
     this.fx.add((dt) => {
       t += dt;
       const p = t / ms;
-      m.position.set(follow.x, 3, follow.y);
+      m.position.set(follow.x, ground(follow.x, follow.y) + 3, follow.y);
       m.scale.setScalar(r * 3.2 * Math.min(1, t / 120));
       m.rotation.y += dt * 0.0006;
       mat.opacity = p > 0.8 ? (1 - p) * 5 : 0.85;
@@ -206,7 +208,7 @@ export class Vfx {
       const grow = Math.min(1, p * 4);
       const flick = 0.9 + 0.1 * Math.sin(t * 0.08);
       const L = range * grow;
-      m.position.set(getX(), y, getZ());
+      m.position.set(getX(), y + this.fx.base(getX(), getZ()), getZ());
       m.rotation.set(0.08, yawOf(ang), 0);
       m.scale.set(L * w * flick, L * w * 0.6 * flick, L);
       mat.opacity = p > 0.7 ? (1 - p) / 0.3 * 0.75 : 0.75;
@@ -215,7 +217,7 @@ export class Vfx {
         acc -= 22;
         const a = ang + (this.fx.rand() - 0.5) * 2 * Math.atan(w);
         const sp = range * (2.2 + this.fx.rand());
-        this.fx.emit(m.position.x, y, m.position.z, Math.cos(a) * sp, 20 + this.fx.rand() * 60, Math.sin(a) * sp,
+        this.fx.emit(m.position.x, m.position.y - this.fx.base(m.position.x, m.position.z), m.position.z, Math.cos(a) * sp, 20 + this.fx.rand() * 60, Math.sin(a) * sp,
           this.fx.rand() < 0.5 ? 0xff7a29 : 0xffc93c, 320, 2.6, 2);
       }
       if (p >= 1) { this.fires.put(m); return false; }
@@ -225,6 +227,7 @@ export class Vfx {
 
   /** Lightning: a jagged bolt from the sky, re-rolled twice, then a scorch mark. */
   lightning(x: number, z: number): void {
+    const gy = ground(x, z);
     const segs = 9;
     const rods: THREE.Mesh[] = [];
     const pts: THREE.Vector3[] = [];
@@ -233,7 +236,7 @@ export class Vfx {
       for (let i = 0; i <= segs; i++) {
         const k = i / segs;
         const j = i === 0 || i === segs ? 0 : 22 * (1 - k * 0.5);
-        pts[i].set(x + (this.fx.rand() - 0.5) * j * 2, 520 * (1 - k), z + (this.fx.rand() - 0.5) * j * 2);
+        pts[i].set(x + (this.fx.rand() - 0.5) * j * 2, gy + 520 * (1 - k), z + (this.fx.rand() - 0.5) * j * 2);
       }
       for (let i = 0; i < segs; i++) {
         const m = rods[i];
@@ -252,7 +255,7 @@ export class Vfx {
     }
     roll();
     const sc = this.scorch.get();
-    sc.position.set(x, 0.8, z);
+    sc.position.set(x, gy + 1.2, z);
     sc.scale.setScalar(60);
     const scMat = sc.material as THREE.MeshBasicMaterial;
     scMat.opacity = 1;
@@ -297,7 +300,7 @@ export class Vfx {
       t += dt;
       const x = cx();
       const z = cz();
-      dome.position.set(x, 0, z);
+      dome.position.set(x, this.fx.base(x, z), z);
       if (t < T_ANT) {
         // Anticipation: inward suction streaks, small dark dome.
         mat.color.setHex(0x7b61ff).multiplyScalar(1.2);

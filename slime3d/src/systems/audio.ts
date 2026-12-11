@@ -6,6 +6,14 @@ let ctx: AudioContext | null = null;
 let sfxBus: GainNode;
 let musicBus: GainNode;
 let noiseBuf: AudioBuffer;
+let masterBus: GainNode | null = null;
+let masterVol = 1;
+
+/** Settings: master volume 0..1. */
+export function setVolume(v: number): void {
+  masterVol = v;
+  if (masterBus) masterBus.gain.value = v;
+}
 
 function ac(): AudioContext | null {
   try {
@@ -14,7 +22,10 @@ function ac(): AudioContext | null {
       const comp = ctx.createDynamicsCompressor();
       comp.threshold.value = -14;
       comp.ratio.value = 4;
-      comp.connect(ctx.destination);
+      masterBus = ctx.createGain();
+      masterBus.gain.value = masterVol;
+      masterBus.connect(ctx.destination);
+      comp.connect(masterBus);
       sfxBus = ctx.createGain();
       sfxBus.gain.value = 0.9;
       sfxBus.connect(comp);
@@ -117,6 +128,8 @@ export const sfx = {
     tone(rnd(1400, 2000), rnd(2200, 2800), 60, 'sine', 0.05);
   },
   /** Slime footstep: little wet squish. */
+  flap: () => { noise('bandpass', rnd(300, 420), 260, 220, 0.12); noise('lowpass', 200, 400, 300, 0.08); },
+  jump: () => { tone(rnd(260, 300), 520, 140, 'sine', 0.06); },
   squish: () => { noise('lowpass', rnd(500, 700), 150, 90, 0.07); tone(rnd(140, 180), 90, 70, 'sine', 0.05); },
   /** Item pickup chime. */
   pickup: () => { tone(880, 880, 100, 'triangle', 0.12); tone(1320, 1320, 200, 'triangle', 0.1, 70); },

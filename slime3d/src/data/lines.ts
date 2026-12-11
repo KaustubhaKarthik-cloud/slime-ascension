@@ -15,7 +15,7 @@ export const LINES = {
     // 2. First glowing herb
     "Press E near the glowing herb to gulp it.",
     // 3. First cave lizard
-    "Lizard ahead: three Space bumps weaken it, then gulp it with E.",
+    "Lizard ahead: click to bump it weak, then gulp it with E. Kill it and you only get mana.",
     // 4. The Old Dragon
     "Something ancient sleeps behind the barrier; approach it.",
   ],
@@ -64,7 +64,7 @@ export const LINES = {
   ],
   skill_bigGulp: [
     "Big Gulp acquired: 20 second cooldown, permanent.",
-    "Space casts Big Gulp when ready, and wave 3 is yours to delete.",
+    "R casts Big Gulp when ready, and wave 3 is yours to delete.",
   ],
 
   // ---------------------------------------------------------------- Naming
@@ -135,7 +135,7 @@ export const LINES = {
   follower_cap: ["Five followers is all a slime can lead."],
   zone2_partB: ["The village stands; now the highlands corner, north-east."],
   wave_clear: ["Wave cleared; the next one is coming."],
-  wave3: ["Fifteen soldiers left: press Space when Big Gulp is ready."],
+  wave3: ["Fifteen soldiers left: press R when Big Gulp is ready."],
   death_generic: ["You popped. Keep moving and weaken things first."],
 };
 

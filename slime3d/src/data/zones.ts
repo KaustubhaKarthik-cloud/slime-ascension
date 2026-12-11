@@ -77,7 +77,7 @@ export const ZONES: Record<1 | 2 | 3, ZoneDef> = {
       { text: 'Gulp 3 items (E)', stat: 'items', target: 3 },
       { text: 'Weaken and gulp a cave lizard', stat: 'waterBlade', target: 1 },
       { text: 'Reach the Old Dragon, press E at the barrier', stat: 'named', target: 1 },
-      { text: 'Leave the cave through the light', stat: 'exited', target: 1 },
+      { text: 'The gate has opened: leave the crater (north)', stat: 'exited', target: 1 },
     ],
     dragon: { x: 1540, y: 600, barrierX: 1300 }, // head (1.3r west of x) stays behind the barrier
     exit: { x: 1190, y: 300 },
@@ -145,7 +145,7 @@ export const ZONES: Record<1 | 2 | 3, ZoneDef> = {
     neutrals: [],
     objectives: [
       { text: 'Defend Dewdrop: gather souls', stat: 'souls', target: 30 },
-      { text: 'Big Gulp the last wave (Space)', stat: 'wave3', target: 1 },
+      { text: 'Big Gulp the last wave (R)', stat: 'wave3', target: 1 },
     ],
     waveSpawns: [
       { x: 800, y: 70 },

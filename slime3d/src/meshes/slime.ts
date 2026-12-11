@@ -18,10 +18,10 @@ const U = { uTime: { value: 0 }, uAmp: { value: 1 } };
  * Jelly material: toon shading + vertex wobble + fresnel rim, slightly translucent so the
  * gulped target is visible inside the body. NaN-safe: pow() guarded with max().
  */
-function jelly(color: number, rim: number): THREE.MeshToonMaterial {
-  const m = toon(color).clone();
-  m.transparent = true;
-  m.opacity = 0.86;
+export function jelly(color: number, rim: number): THREE.MeshPhysicalMaterial {
+  // Glossy wet jelly: clearcoat + sheen, slightly see-through so swallowed prey shows inside.
+  const m = new THREE.MeshPhysicalMaterial({ color, roughness: 0.18, metalness: 0, clearcoat: 1, clearcoatRoughness: 0.08,
+    sheen: 0.6, sheenColor: new THREE.Color(rim), transparent: true, opacity: 0.84 });
   const uRim = { value: new THREE.Color(rim) };
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uTime = U.uTime;
@@ -45,7 +45,7 @@ const JELLY = {
 };
 
 /** Wing outline from 2D slimeArt.ts drawWing (units of r), extruded thin. */
-const WING = (() => {
+export const WING = (() => {
   const pts: Array<[number, number]> = [[-0.2, -0.2], [-0.7, -0.7], [-1.1, -0.95], [-1.6, -0.9], [-1.4, -0.6],
     [-1.45, -0.35], [-1.15, -0.3], [-1.1, -0.05], [-0.75, -0.02], [-0.5, 0.15], [-0.2, 0.05]];
   const shape = new THREE.Shape(pts.map(([x, y]) => new THREE.Vector2(x, -y)));

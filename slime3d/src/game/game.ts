@@ -1,0 +1,317 @@
+import * as THREE from 'three';
+import { CHECK_MS, JUICE } from '../config';
+import { SPECIES, SKILL_SLOTS, type Species } from '../data/enemies';
+import { CHAPTERS, ALL_ENEMIES } from '../data/world';
+import { Clock } from '../core/clock';
+import { Bus } from '../core/bus';
+import type { Input } from '../core/input';
+import type { CameraRig } from '../core/camera';
+import { STAGE_CAMERA, type Renderer } from '../render/renderer';
+import { OpenWorld } from '../world/openworld';
+import { ground, VILLAGE_C, CRATER } from '../world/terrain';
+import type { Ui } from '../ui/ui';
+import { firstTime, type RunState } from '../systems/state';
+import { Objectives } from '../systems/objectives';
+import type { Ctx } from './ctx';
+import { Fx } from './fx';
+import { Player } from './player';
+import { Enemies } from './enemies';
+import { Skills } from './skills';
+import { Gulp } from './gulp';
+import { Naming, Followers } from './naming';
+import { Village, villageTier } from './village';
+import { Evolution, Dragon, Waves, stageCamera } from './story';
+import { music } from '../systems/audio';
+
+const CHAPTER_SUB = ['', 'Chapter 1', 'Chapter 2', 'The Finale'];
+
+/**
+ * One run in one seamless open world. Chapters (the old zones) only swap the objective list,
+ * the respawn point, music and light: the world is never reloaded.
+ */
+export class Game {
+  readonly c: Ctx;
+  readonly skills: Skills;
+  readonly gulp: Gulp;
+  readonly naming: Naming;
+  readonly followers: Followers;
+  objectives: Objectives;
+  readonly village: Village;
+  readonly dragon: Dragon;
+  paused = false;
+  started = false;
+  leaving = false;
+  private orbit = 0;
+  private cinematicMs = 0;
+  private disposed = false;
+
+  constructor(r: Renderer, private ui: Ui, s: RunState, private input: Input, cam: CameraRig,
+    quality: 'low' | 'high', private onEnd: () => void) {
+    const zone = CHAPTERS[s.zone];
+    const clock = new Clock();
+    const bus = new Bus();
+    const root = new THREE.Group();
+    r.scene.add(root);
+    const world = new OpenWorld(r.scene, r.gl, quality);
+    const fx = new Fx(clock, r, ui);
+    root.add(fx.group);
+    const player = new Player(s, fx, bus, clock, zone, world.colliders, zone.spawn.x, zone.spawn.y);
+    root.add(player.root);
+    const enemies = new Enemies(s, zone, player, fx, bus, clock, ui);
+    root.add(enemies.group);
+    this.c = { bus, clock, s, zone, r, cam, root, world, ui, fx, player, enemies };
+    for (const e of ALL_ENEMIES) if (!s.bossesDone.includes(e.species)) enemies.spawn(e.species, e.x, e.y);
+
+    this.skills = new Skills(this.c);
+    this.gulp = new Gulp(this.c);
+    root.add(this.gulp.group);
+    this.naming = new Naming(this.c);
+    root.add(this.naming.group);
+    this.followers = new Followers(this.c, this.skills);
+    root.add(this.followers.group);
+    new Evolution(this.c);
+    this.village = new Village(this.c);
+    this.dragon = new Dragon(this.c);
+    this.objectives = new Objectives(this.c);
+
+    // Camera: the run opens on a close-up of the tiny slime; the first gulp pulls it back.
+    const tiny = s.zone === 1 && s.stats.items === 0;
+    const rig = STAGE_CAMERA[tiny ? 0 : s.stage];
+    r.rig.dist = rig.dist;
+    r.rig.lift = rig.lift;
+    cam.yaw = Math.PI * 0.75; // facing the first herb
+    cam.pitch = 0.25;
+    if (tiny) bus.on('first-gulp', () => stageCamera(this.c, 1, 2600));
+
+    bus.on('player-died', (by: Species) => this.onDeath(by));
+    bus.on('zone-complete', () => this.nextChapter());
+    bus.on('cinematic', (ms: number) => { this.cinematicMs = ms; this.orbit = cam.yaw; });
+    clock.every(CHECK_MS, () => this.checks());
+
+    music.play('cave');
+    ui.setDusk(0);
+    player.frozen = true;
+    ui.showHud(false);
+    ui.fade(false, 1500);
+  }
+
+  /** Leave the menu: the chapter intro. */
+  start(): void {
+    if (this.started) return;
+    this.started = true;
+    this.c.player.frozen = false;
+    this.ui.showHud(true);
+    this.chapterIntro();
+  }
+
+  private chapterIntro(): void {
+    const { ui, zone } = this.c;
+    ui.showBanner(zone.name, CHAPTER_SUB[zone.id]);
+    ui.say(zone.intro, 0);
+    if (zone.id === 1) ui.say('zone1_intro', 1);
+    if (zone.id === 3) {
+      ui.say('threat', 2);
+      new Waves(this.c).begin();
+    }
+    ui.say(`objective_zone${zone.id}` as 'objective_zone1');
+  }
+
+  /** Objectives done: the next chapter starts right where you stand. */
+  private nextChapter(): void {
+    const c = this.c;
+    const { s, clock } = c;
+    if (s.zone === 3) return this.finish();
+    s.zone = (s.zone + 1) as 2 | 3;
+    clock.after(1200, () => {
+      c.zone = CHAPTERS[s.zone];
+      c.player.setZone(c.zone);
+      c.enemies.setZone(c.zone);
+      this.objectives = new Objectives(c);
+      if (s.zone === 2) music.play('forest');
+      else this.beginDusk();
+      this.chapterIntro();
+    });
+  }
+
+  /** Chapter 3: day bleeds into dusk over the village as the army arrives. */
+  private beginDusk(): void {
+    const { world, ui, clock, fx } = this.c;
+    music.play('dusk');
+    this.village.setLit(false);
+    const d = { k: 0 };
+    clock.tween(d, { to: { k: 1 }, ms: 7000, delay: 1200, ease: (t) => t,
+      onDone: () => { world.setDusk(1, true); this.village.setLit(true); } });
+    fx.add(() => { world.setDusk(d.k); ui.setDusk(d.k); return d.k < 1; });
+  }
+
+  // ---- input ----
+  private act(fn: () => void): void { if (this.started && !this.paused && !this.leaving) fn(); }
+  attack(): void { this.act(() => this.skills.cast()); }
+  ultimate(): void { this.act(() => this.skills.ultimate()); }
+  gulpKey(): void { this.act(() => { if (!this.gulp.tryGulp()) this.dragon.interact(); }); }
+  nameKey(): void { this.act(() => this.naming.tryName()); }
+  jump(): void { this.act(() => this.c.player.jump()); }
+  fly(): void { this.act(() => this.c.player.toggleFly()); }
+  select(i: number): void { this.act(() => { if (this.c.s.skills.includes(SKILL_SLOTS[i])) this.c.s.selected = i; }); }
+  setPaused(on: boolean): void {
+    if (this.leaving || !this.started) return;
+    this.paused = on;
+    this.c.clock.paused = on;
+  }
+
+  /** Proximity work on a 250 ms timer: prompts, one-shot Voice tips, exits. */
+  private checks(): void {
+    const { player, s, zone, enemies, ui, bus } = this.c;
+    this.gulp.refreshPrompt();
+    this.naming.refreshPrompt();
+    this.dragon.refresh();
+    if (player.dead || !this.started) return;
+    for (const e of enemies.list) {
+      if (Math.hypot(e.x - player.x, e.y - player.y) > 360) continue;
+      if (e.species === 'lizard' && firstTime(s, 'seeLizard')) ui.say('zone1_intro', 2);
+      if (e.species === 'flameWolf' && firstTime(s, 'seeWolf')) ui.say('zone2_intro', 2);
+    }
+    const d = CHAPTERS[1].dragon!;
+    if (player.x > d.barrierX - 250 && player.y > CRATER.y && firstTime(s, 'nearDragon')) ui.say('zone1_intro', 3);
+    const h = zone.highlands;
+    if (h && player.x > h.x && player.y < h.y + h.h && firstTime(s, 'highlands')) ui.say('zone2_intro', 3);
+    if (zone.id === 2 && s.stats.goblins >= 3 && firstTime(s, 'partB')) ui.say('zone2_partB');
+    if (zone.id === 2 && this.objectives.onLast() && s.stats.returned === 0
+      && Math.hypot(player.x - VILLAGE_C.x, player.y - VILLAGE_C.y) < 260) {
+      s.stats.returned = 1;
+      bus.emit('stats');
+    }
+    if (s.stage >= 3 && firstTime(s, 'flyTip')) ui.showBanner('WINGS', 'Double-tap Space to fly  ·  Space / Ctrl: up / down', '#b388ff');
+  }
+
+  /** Where the compass points for the current objective (null = no single target). */
+  private target(): { x: number; y: number } | null {
+    const { zone, s, player, enemies } = this.c;
+    const o = zone.objectives[this.objectives.index];
+    if (!o) return null;
+    const find = (sp: Species): { x: number; y: number } | null => {
+      let best: { x: number; y: number } | null = null;
+      let bd = Infinity;
+      for (const e of enemies.list) {
+        if (e.species !== sp || !e.active) continue;
+        const d = Math.hypot(e.x - player.x, e.y - player.y);
+        if (d < bd) { bd = d; best = e; }
+      }
+      return best;
+    };
+    switch (o.stat) {
+      case 'items': return this.gulp.nearestItem(player.x, player.y);
+      case 'waterBlade': return find('lizard');
+      case 'named': return { x: CHAPTERS[1].dragon!.barrierX - 60, y: CHAPTERS[1].dragon!.y };
+      case 'exited': return CHAPTERS[1].exit!;
+      case 'leader': return find('packLeader');
+      case 'eagle': return find('stormEagle');
+      case 'goblins': return this.naming.nearest(player.x, player.y, 'goblin');
+      case 'ogre': return this.naming.nearest(player.x, player.y, 'ogre');
+      case 'returned': return VILLAGE_C;
+      case 'lifetimeMana': return null;
+      default: return s.zone === 3 ? VILLAGE_C : null;
+    }
+  }
+
+  private onDeath(by: Species): void {
+    const { ui, clock, player } = this.c;
+    ui.say(SPECIES[by]?.deathLine ?? 'death_generic');
+    clock.after(JUICE.respawnDelayMs, () => player.respawn(this.c.zone.respawn.x, this.c.zone.respawn.y));
+  }
+
+  private finish(): void {
+    if (this.leaving) return;
+    this.leaving = true;
+    const { player, clock, ui } = this.c;
+    player.frozen = true;
+    player.flying = false;
+    // The final pull-out: the camera rises over the town you built.
+    stageCamera(this.c, 5, 3200);
+    clock.after(3600, () => { ui.fade(true, 1000); clock.after(1100, () => this.onEnd()); });
+  }
+
+  update(realMs: number): void {
+    const c = this.c;
+    const { r, clock, player, ui, s, cam } = c;
+    const dt = clock.update(Math.min(realMs, 50));
+    const input = this.input;
+    if (this.started && !this.paused) {
+      const m = input.takeMouse();
+      if (this.cinematicMs <= 0) cam.turn(m.x, m.y);
+    } else input.takeMouse();
+    if (!this.paused) {
+      const live = this.started && !this.leaving;
+      const ax = live ? input.axis() : { x: 0, y: 0 };
+      const t = clock.now;
+      player.hidden = cam.fpp && this.started;
+      player.update(dt, ax.x, ax.y, cam.yaw, live && input.isDown('Space'),
+        live && input.isDown('ControlLeft', 'ControlRight', 'KeyC'), live && input.isDown('ShiftLeft', 'ShiftRight'), t);
+      c.enemies.update(dt, t);
+      this.skills.update(dt);
+      this.followers.update(dt, t);
+      this.gulp.update(t);
+      this.naming.update(t);
+      this.village.update(t);
+      this.dragon.update(dt, t);
+      c.world.update(player.x, player.y, t);
+      c.fx.update(realMs, dt);
+      if (s.zone === 3) music.setIntensity(Math.min(1, c.enemies.list.length / 10));
+    }
+    if (this.disposed) return; // the run ended during this frame's clock tick
+    // Camera
+    const eye = player.height * 0.85;
+    if (!this.started) {
+      // Menu: a slow flyover of the whole world.
+      this.orbit += realMs * 0.00004;
+      cam.orbit(2600, ground(2600, 3600), 3600, 2300, 1100, this.orbit);
+    } else if (this.cinematicMs > 0) {
+      this.cinematicMs -= realMs;
+      this.orbit += realMs * 0.0006;
+      cam.orbit(player.x, player.h + player.height * 0.5, player.y, r.rig.dist * 1.1 + 40, r.rig.lift + 20, this.orbit);
+    } else {
+      cam.update(player.x, player.y, player.h, eye, realMs);
+    }
+    ui.updateVoice(realMs);
+    ui.updatePops(realMs);
+    ui.showCrosshair(this.started && !this.leaving);
+    if (this.started) {
+      ui.updateHud(s, this.skills, this.objectives.text, villageTier(s));
+      const tg = this.target();
+      if (tg) {
+        const dx = tg.x - player.x;
+        const dy = tg.y - player.y;
+        const fwd = -Math.sin(cam.yaw) * dx - Math.cos(cam.yaw) * dy;
+        const right = Math.cos(cam.yaw) * dx - Math.sin(cam.yaw) * dy;
+        ui.compass(Math.atan2(right, fwd), Math.hypot(dx, dy));
+      } else ui.compass(null, 0);
+      ui.beginWorld();
+      for (const e of c.enemies.list) {
+        if (e.active && !e.captured && e.dying === 0 && e.hp < e.maxHp) ui.bar(e.hp / e.maxHp, e.weakened, e.x, e.h - ground(e.x, e.y) + e.rig.height + 8, e.y);
+      }
+      if (player.canAct) {
+        this.gulp.drawPrompt();
+        this.naming.drawPrompt();
+        this.dragon.drawPrompt();
+      }
+      this.followers.drawLabels();
+      ui.endWorld();
+    }
+  }
+
+  dispose(): void {
+    this.disposed = true;
+    const c = this.c;
+    c.bus.clear();
+    c.clock.clear();
+    c.fx.dispose();
+    c.r.scene.remove(c.root);
+    c.r.scene.remove(c.world.group);
+    c.r.scene.environment = null;
+    c.r.scene.fog = null;
+    this.ui.beginWorld();
+    this.ui.endWorld();
+    this.ui.compass(null, 0);
+    this.ui.showCrosshair(false);
+  }
+}

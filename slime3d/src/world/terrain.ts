@@ -1,0 +1,108 @@
+/**
+ * The open world heightfield. Sim (x, y) maps to world (x, z); ground(x, y) gives world height.
+ * Gameplay regions are carved into the noise: a cliff-walled crater (the Sealed Cave), a ramp
+ * corridor out of it, a flat village clearing, a raised highland plateau, a lake, and a
+ * mountain rim at the world edge.
+ */
+export const WORLD_SIZE = 6000;
+
+/** Sealed Cave crater floor (zone 1 bounds, translated, widened east for the dragon). */
+export const CRATER = { x: 740, y: 4440, w: 1460, h: 920 };
+/** The rock gate in the crater's north wall and where its corridor climbs out. */
+export const GATE = { x: 1790, y: 4440 };
+const CORRIDOR_END = { x: 1700, y: 3760 };
+export const VILLAGE_C = { x: 1800, y: 3300 };
+export const VILLAGE_H = 24;
+export const HIGHLANDS = { x: 2050, y: 2600, w: 550, h: 520 };
+export const FOREST = { x: 1000, y: 2600, w: 1600, h: 1200 };
+export const LAKE = { x: 3900, y: 4300, r: 520 };
+export const WATER_Y = -6;
+
+function hash(ix: number, iz: number): number {
+  let h = Math.imul(ix, 374761393) + Math.imul(iz, 668265263);
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+}
+
+function vnoise(x: number, z: number): number {
+  const ix = Math.floor(x);
+  const iz = Math.floor(z);
+  const fx = x - ix;
+  const fz = z - iz;
+  const sx = fx * fx * (3 - 2 * fx);
+  const sz = fz * fz * (3 - 2 * fz);
+  const a = hash(ix, iz);
+  const b = hash(ix + 1, iz);
+  const c = hash(ix, iz + 1);
+  const d = hash(ix + 1, iz + 1);
+  return a + (b - a) * sx + (c - a) * sz + (a - b - c + d) * sx * sz;
+}
+
+export function fbm(x: number, z: number, oct = 4): number {
+  let s = 0;
+  let amp = 0.5;
+  let f = 1;
+  for (let i = 0; i < oct; i++) {
+    s += vnoise(x * f, z * f) * amp;
+    f *= 2.03;
+    amp *= 0.5;
+  }
+  return s / 0.9375; // ~0..1
+}
+
+const smooth = (a: number, b: number, x: number): number => {
+  const t = Math.max(0, Math.min(1, (x - a) / (b - a)));
+  return t * t * (3 - 2 * t);
+};
+
+function rectDist(x: number, z: number, r: { x: number; y: number; w: number; h: number }): number {
+  const dx = Math.max(r.x - x, 0, x - (r.x + r.w));
+  const dz = Math.max(r.y - z, 0, z - (r.y + r.h));
+  return Math.hypot(dx, dz);
+}
+
+function segDist(x: number, z: number, ax: number, az: number, bx: number, bz: number): { d: number; t: number } {
+  const vx = bx - ax;
+  const vz = bz - az;
+  const t = Math.max(0, Math.min(1, ((x - ax) * vx + (z - az) * vz) / (vx * vx + vz * vz)));
+  return { d: Math.hypot(x - (ax + vx * t), z - (az + vz * t)), t };
+}
+
+/** World height at sim point (x, y). Pure function: cheap enough to call per entity per frame. */
+export function ground(x: number, z: number): number {
+  const dc = rectDist(x, z, CRATER);
+  if (dc === 0) return (fbm(x * 0.02, z * 0.02, 2) - 0.5) * 3; // crater floor
+  const base = fbm(x * 0.0009 + 3.1, z * 0.0009 + 7.7);
+  let h = 18 + base * 170 + (fbm(x * 0.006, z * 0.006, 2) - 0.5) * 10;
+  // Mountain rim at the edge of the world.
+  const e = Math.min(x, z, WORLD_SIZE - x, WORLD_SIZE - z);
+  if (e < 750) h += ((750 - e) / 750) ** 2 * 950;
+  // The forest is gentle rolling ground.
+  const fm = 1 - smooth(0, 380, rectDist(x, z, FOREST));
+  h += (20 + base * 40 - h) * fm;
+  // Highland plateau.
+  h += 70 * (1 - smooth(0, 160, rectDist(x, z, HIGHLANDS)));
+  // Crater: sheer inner wall, then a massif that fades into the hills.
+  const wallIn = smooth(0, 60, dc);
+  const cliff = 300 * (1 - smooth(200, 560, dc));
+  h = Math.max(h, cliff) * wallIn;
+  // Corridor ramp out through the north wall (blocked by the gate until it opens).
+  const s = segDist(x, z, GATE.x, GATE.y, CORRIDOR_END.x, CORRIDOR_END.y);
+  const cm = 1 - smooth(45, 110, s.d);
+  if (cm > 0) h += (s.t * 30 - h) * cm;
+  // Village clearing.
+  const dv = Math.hypot(x - VILLAGE_C.x, z - VILLAGE_C.y);
+  h += (VILLAGE_H - h) * (1 - smooth(360, 620, dv));
+  // Lake basin.
+  const dl = Math.hypot(x - LAKE.x, z - LAKE.y);
+  if (dl < 700) h += (-40 - h) * (1 - smooth(320, 700, dl));
+  return h;
+}
+
+/** Steepness at a point, 0 = flat. */
+export function slope(x: number, z: number): number {
+  const e = 6;
+  const dx = ground(x + e, z) - ground(x - e, z);
+  const dz = ground(x, z + e) - ground(x, z - e);
+  return Math.hypot(dx, dz) / (2 * e);
+}

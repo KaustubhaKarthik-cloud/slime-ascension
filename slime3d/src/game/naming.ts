@@ -5,6 +5,8 @@ import type { Ctx } from './ctx';
 import type { Skills } from './skills';
 import { NAMES, firstTime, type FollowerInfo } from '../systems/state';
 import { sfx } from '../systems/audio';
+import { ground } from '../world/terrain';
+import { ALL_NEUTRALS } from '../data/world';
 
 interface Wild { key: string; kind: 'goblin' | 'ogre'; x: number; y: number; obj: THREE.Group; phase: number }
 
@@ -18,15 +20,26 @@ export class Naming {
   private near: Wild | null = null;
 
   constructor(private c: Ctx) {
-    c.zone.neutrals.forEach((n, i) => {
-      const key = `${c.zone.id}:${i}`;
+    ALL_NEUTRALS.forEach((n, i) => {
+      const key = `2:${i}`;
       if (c.s.namedSpawns.includes(key)) return;
       const obj = build(n.kind, false);
-      obj.position.set(n.x, 0, n.y);
+      obj.position.set(n.x, ground(n.x, n.y), n.y);
       obj.rotation.y = i * 1.3;
       this.group.add(obj);
       this.wild.push({ key, kind: n.kind, x: n.x, y: n.y, obj, phase: i });
     });
+  }
+
+  /** For the compass. */
+  nearest(x: number, y: number, kind: 'goblin' | 'ogre'): { x: number; y: number } | null {
+    let best: Wild | null = null;
+    let bd = Infinity;
+    for (const w of this.wild) {
+      const d = Math.hypot(w.x - x, w.y - y);
+      if (w.kind === kind && d < bd) { bd = d; best = w; }
+    }
+    return best;
   }
 
   private cost(w: Wild): number { return w.kind === 'ogre' ? COSTS.nameOgre : COSTS.nameGoblin; }
@@ -78,7 +91,7 @@ export class Naming {
     this.wild.splice(this.wild.indexOf(w), 1);
     this.group.remove(w.obj);
     const fresh = build(w.kind, true);
-    fresh.position.set(w.x, 0, w.y);
+    fresh.position.set(w.x, ground(w.x, w.y), w.y);
     fresh.scale.setScalar(0.5);
     this.group.add(fresh);
     clock.tween(fresh.scale, { to: { x: 1.3, y: 1.3, z: 1.3 }, ms: 260, yoyo: true, ease: (t) => 1 - (1 - t) ** 2,
@@ -88,7 +101,7 @@ export class Naming {
 
   update(timeMs: number): void {
     for (const w of this.wild) {
-      w.obj.position.y = Math.abs(Math.sin(timeMs * 0.004 + w.phase)) * 3;
+      w.obj.position.y = ground(w.x, w.y) + Math.abs(Math.sin(timeMs * 0.004 + w.phase)) * 3;
     }
   }
 }
@@ -116,7 +129,7 @@ export class Followers {
 
   private add(info: FollowerInfo, x: number, y: number): void {
     const obj = build(info.kind, true);
-    obj.position.set(x, 0, y);
+    obj.position.set(x, ground(x, y), y);
     this.group.add(obj);
     this.list.push({ info, obj, x, y, fireT: this.c.fx.rand() * 600, hop: 0, phase: this.list.length });
   }
@@ -158,7 +171,7 @@ export class Followers {
         f.obj.rotation.y = Math.atan2(player.x - f.x, player.y - f.y);
       }
       const run = moving ? Math.abs(Math.sin(timeMs * 0.018 + f.phase)) * 4 : 0;
-      f.obj.position.set(f.x, f.hop * 16 + run, f.y);
+      f.obj.position.set(f.x, ground(f.x, f.y) + f.hop * 16 + run, f.y);
     }
   }
 

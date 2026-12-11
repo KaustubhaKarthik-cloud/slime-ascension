@@ -1,22 +1,16 @@
 import * as THREE from 'three';
 
-/** 3-step toon ramp shared by every toon material. */
-const ramp = (() => {
-  const t = new THREE.DataTexture(new Uint8Array([130, 130, 130, 255, 200, 200, 200, 255, 255, 255, 255, 255]), 3, 1);
-  t.minFilter = THREE.NearestFilter;
-  t.magFilter = THREE.NearestFilter;
-  t.needsUpdate = true;
-  return t;
-})();
-
 const cache = new Map<string, THREE.Material>();
 
-/** Cached toon material. emissive > 0 makes it glow (and bloom when intensity > 1). */
-export function toon(color: number, emissive = 0, intensity = 1): THREE.MeshToonMaterial {
-  const key = `t${color}|${emissive}|${intensity}`;
-  let m = cache.get(key) as THREE.MeshToonMaterial | undefined;
+/**
+ * Cached stylized-PBR material (the name stays `toon` so every model kept working when the look
+ * went from toon to stylized-realistic). emissive > 0 glows; intensity > 1 blooms.
+ */
+export function toon(color: number, emissive = 0, intensity = 1, roughness = 0.82): THREE.MeshStandardMaterial {
+  const key = `t${color}|${emissive}|${intensity}|${roughness}`;
+  let m = cache.get(key) as THREE.MeshStandardMaterial | undefined;
   if (!m) {
-    m = new THREE.MeshToonMaterial({ color, gradientMap: ramp });
+    m = new THREE.MeshStandardMaterial({ color, roughness, metalness: 0.02 });
     if (emissive) { m.emissive.setHex(emissive); m.emissiveIntensity = intensity; }
     cache.set(key, m);
   }
@@ -42,6 +36,7 @@ export function outline(mesh: THREE.Mesh, k = 1.08, mat: THREE.Material = OUTLIN
   const o = new THREE.Mesh(mesh.geometry, mat);
   o.scale.setScalar(k);
   o.castShadow = false;
+  o.visible = false; // realistic look: hulls only appear as hit / wind-up / weakened flashes
   mesh.add(o);
   return o;
 }

@@ -16,6 +16,17 @@ const FILES = {
   warrior: 'kaykit/Skeleton_Warrior.glb',
   rogue: 'kaykit/Rogue_Hooded.glb',
   hero: 'kaykit/Rogue.glb',
+  heroBody: 'hero/body.gltf',
+  heroAnims: 'hero/anims.glb',
+  hairParted: 'hero/Hair_SimpleParted.gltf',
+  hairLong: 'hero/Hair_Long.gltf',
+  fitBody: 'hero/outfit/Body.gltf',
+  fitArms: 'hero/outfit/Arms.gltf',
+  fitLegs: 'hero/outfit/Legs.gltf',
+  fitBoots: 'hero/outfit/Feet_Boots.gltf',
+  fitBelts: 'hero/outfit/Body_Belts.gltf',
+  fitBracer: 'hero/outfit/Arms_Bracer.gltf',
+  fitPauldron: 'hero/outfit/Acc_Pauldron.gltf',
   animGeneral: 'kaykit/Rig_Medium_General.glb',
   animMove: 'kaykit/Rig_Medium_MovementBasic.glb',
   maple1: 'nature/MapleTree_1.gltf',
@@ -53,6 +64,9 @@ export async function preloadModels(onProgress: (k: number) => void): Promise<vo
     const m = cache.get(k);
     if (m && m.clips.length === 0) m.clips = shared;
   }
+  // The anime hero uses the Universal Animation Library (same bone names as the base body).
+  const hb = cache.get('heroBody');
+  if (hb) hb.clips = cache.get('heroAnims')?.clips ?? [];
 }
 
 /** Fresnel rim glow: keeps the lit shading, outlines the silhouette in the creature's colour. */
@@ -117,6 +131,8 @@ export function modelParts(key: ModelKey): { geo: THREE.BufferGeometry; mat: THR
 }
 
 export const hasModel = (k: ModelKey): boolean => cache.has(k);
+/** The loaded source scene and its bounds (shared: clone before adding to a scene). */
+export const sourceOf = (k: ModelKey): { scene: THREE.Group; size: THREE.Vector3; minY: number } | undefined => cache.get(k);
 
 export interface Look {
   /** Multiplies the texture colour (dark-fantasy restyle). */
@@ -125,6 +141,8 @@ export interface Look {
   glow?: number;
   glowI?: number;
   roughness?: number;
+  /** Painted (not glowing) eyes: skip the Glow/Eye emissive treatment. */
+  plainEyes?: boolean;
   /** Replacement palette texture (KayKit atlas layout). */
   map?: THREE.Texture;
   /** Colour for parts named Glow/Eye (KayKit eyes). */
@@ -133,15 +151,19 @@ export interface Look {
 
 /** Clip roles the game asks for; each maps to the first name a model has. */
 const ROLES: Record<string, string[]> = {
-  idle: ['Idle', 'Flying_Idle', 'Idle_A'],
-  run: ['Run', 'Fast_Flying', 'Running_A', 'Walk'],
-  walk: ['Walk', 'Flying_Idle', 'Walking_A'],
-  attack: ['Punch', 'Bite_Front', 'Headbutt', 'Throw', 'Weapon'],
-  hit: ['HitReact', 'HitRecieve', 'Hit_A'],
-  death: ['Death', 'Death_A'],
+  idle: ['Idle', 'Flying_Idle', 'Idle_A', 'Idle_Loop'],
+  run: ['Run', 'Fast_Flying', 'Running_A', 'Walk', 'Jog_Fwd_Loop'],
+  sprint: ['Sprint_Loop'],
+  fly: ['Swim_Fwd_Loop'],
+  hover: ['Swim_Idle_Loop'],
+  walk: ['Walk', 'Flying_Idle', 'Walking_A', 'Walk_Loop'],
+  attack: ['Punch', 'Bite_Front', 'Headbutt', 'Throw', 'Weapon', 'Punch_Cross'],
+  jab: ['Punch_Jab'],
+  hit: ['HitReact', 'HitRecieve', 'Hit_A', 'Hit_Chest'],
+  death: ['Death', 'Death_A', 'Death01'],
   jump: ['Jump', 'Jump_Full_Short', 'Jump_Start'],
-  fall: ['Jump_Idle'],
-  cast: ['Weapon', 'Use_Item', 'Interact', 'Throw', 'Punch'],
+  fall: ['Jump_Idle', 'Jump_Loop'],
+  cast: ['Spell_Simple_Shoot', 'Weapon', 'Use_Item', 'Interact', 'Throw', 'Punch'],
   wave: ['Wave', 'Yes', 'Interact'],
 };
 
@@ -188,7 +210,7 @@ export class Model {
       const list = Array.isArray(m.material) ? m.material : [m.material];
       const out = list.map((mat) => {
         const c = (mat as THREE.MeshStandardMaterial).clone();
-        const glowPart = /glow|eye/i.test(mat.name);
+        const glowPart = !look.plainEyes && /glow|eye/i.test(mat.name);
         if (look.tint !== undefined && !glowPart) c.color.multiply(new THREE.Color(look.tint));
         if (look.map) c.map = look.map;
         if (look.roughness !== undefined) c.roughness = look.roughness;

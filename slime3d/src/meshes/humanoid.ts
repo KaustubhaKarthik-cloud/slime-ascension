@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { glow, toon } from '../render/materials';
 import { jelly, WING } from './slime';
 import { Model, hasModel } from '../render/models';
+import { AnimeHero, hasAnimeHero } from './hero';
 
 /**
  * The evolved form: an original "jelly sovereign" humanoid. Its body is the same translucent
@@ -217,8 +218,8 @@ export class Humanoid {
  * Same public surface as Humanoid, so the player and skills code doesn't change.
  */
 /** Bat wing from the stage 4 sheet: arm along the top edge, four finger tips, scalloped membrane. */
-const BAT_TIPS: Array<[number, number]> = [[-1.6, 0.55], [-1.45, -0.1], [-1.05, -0.48], [-0.58, -0.62]];
-const BAT = (() => {
+export const BAT_TIPS: Array<[number, number]> = [[-1.6, 0.55], [-1.45, -0.1], [-1.05, -0.48], [-0.58, -0.62]];
+export const BAT = (() => {
   const s = new THREE.Shape();
   s.moveTo(0, 0.08);
   s.lineTo(-0.4, 0.45);
@@ -422,5 +423,6 @@ export class ModelHumanoid {
   }
 }
 
-export type Body = Humanoid | ModelHumanoid;
-export const makeBody = (stage: 3 | 4): Body => (hasModel('hero') || hasModel('rogue') ? new ModelHumanoid(stage) : new Humanoid(stage));
+export type Body = Humanoid | ModelHumanoid | AnimeHero;
+export const makeBody = (stage: 3 | 4): Body => (hasAnimeHero() ? new AnimeHero(stage)
+  : hasModel('hero') || hasModel('rogue') ? new ModelHumanoid(stage) : new Humanoid(stage));

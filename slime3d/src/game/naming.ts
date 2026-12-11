@@ -1,0 +1,168 @@
+import * as THREE from 'three';
+import { PLAYER, COSTS, FOLLOWERS, JUICE } from '../config';
+import { goblin, ogre, GOBLIN_R, OGRE_R } from '../meshes/creatures';
+import type { Ctx } from './ctx';
+import type { Skills } from './skills';
+import { NAMES, firstTime, type FollowerInfo } from '../systems/state';
+import { sfx } from '../systems/audio';
+
+interface Wild { key: string; kind: 'goblin' | 'ogre'; x: number; y: number; obj: THREE.Group; phase: number }
+
+const build = (kind: 'goblin' | 'ogre', named: boolean): THREE.Group => (kind === 'ogre' ? ogre(named) : goblin(named));
+const height = (kind: 'goblin' | 'ogre'): number => (kind === 'ogre' ? OGRE_R : GOBLIN_R) * 2.2;
+
+/** Wild goblins and ogres stand neutral. Q near one spends mana to name it: it evolves and follows. */
+export class Naming {
+  readonly group = new THREE.Group();
+  private wild: Wild[] = [];
+  private near: Wild | null = null;
+
+  constructor(private c: Ctx) {
+    c.zone.neutrals.forEach((n, i) => {
+      const key = `${c.zone.id}:${i}`;
+      if (c.s.namedSpawns.includes(key)) return;
+      const obj = build(n.kind, false);
+      obj.position.set(n.x, 0, n.y);
+      obj.rotation.y = i * 1.3;
+      this.group.add(obj);
+      this.wild.push({ key, kind: n.kind, x: n.x, y: n.y, obj, phase: i });
+    });
+  }
+
+  private cost(w: Wild): number { return w.kind === 'ogre' ? COSTS.nameOgre : COSTS.nameGoblin; }
+
+  refreshPrompt(): void {
+    const { player, ui, s } = this.c;
+    this.near = null;
+    let bd = PLAYER.nameRange + player.radius;
+    for (const w of this.wild) {
+      const d = Math.hypot(w.x - player.x, w.y - player.y);
+      if (d < 300 && w.kind === 'goblin' && firstTime(s, 'seeGoblin')) ui.say('zone2_intro', 1);
+      if (d < bd) { bd = d; this.near = w; }
+    }
+  }
+
+  drawPrompt(): void {
+    const w = this.near;
+    if (!w || !this.c.player.canAct) return;
+    const ok = this.c.s.mana >= this.cost(w);
+    this.c.ui.prompt(`Q  name · ${this.cost(w)} mana`, w.x, height(w.kind) + 22, w.y, ok);
+  }
+
+  tryName(): void {
+    const { s, ui, fx, player, clock, bus } = this.c;
+    this.refreshPrompt(); // key press re-checks range now, never a stale timer result
+    const w = this.near;
+    if (!w || !player.canAct) return;
+    if (s.followers.length >= FOLLOWERS.cap) return void ui.say('follower_cap');
+    const cost = this.cost(w);
+    if (s.mana < cost) return void ui.say('need_mana');
+
+    s.mana -= cost;
+    const named = s.followers.filter((f) => f.kind === w.kind).length;
+    const name = NAMES[w.kind][Math.min(named, NAMES[w.kind].length - 1)];
+    s.followers.push({ name, kind: w.kind });
+    s.namedSpawns.push(w.key);
+    if (w.kind === 'goblin') s.stats.goblins++;
+    else s.stats.ogre = 1;
+    if (!s.firstName) s.firstName = name;
+
+    sfx.name();
+    // The naming moment: gold light column, burst, flash, the body re-forms brighter.
+    fx.burst(w.x, w.y, 0xffd166, 22, 220, 800, 3.2, 16);
+    fx.burst(w.x, w.y, 0xffffff, 8, 120, 500, 2.5, 20);
+    fx.ring(w.x, w.y, 0xffd166, 120, 800);
+    fx.flash('#ffecb4', 160, 0.3);
+    fx.hitStop(80);
+    for (let i = 0; i < 10; i++) fx.emit(w.x + (fx.rand() - 0.5) * 20, 4, w.y + (fx.rand() - 0.5) * 20, 0, 160 + fx.rand() * 140, 0, 0xffd166, 700, 2.4, 2);
+    this.wild.splice(this.wild.indexOf(w), 1);
+    this.group.remove(w.obj);
+    const fresh = build(w.kind, true);
+    fresh.position.set(w.x, 0, w.y);
+    fresh.scale.setScalar(0.5);
+    this.group.add(fresh);
+    clock.tween(fresh.scale, { to: { x: 1.3, y: 1.3, z: 1.3 }, ms: 260, yoyo: true, ease: (t) => 1 - (1 - t) ** 2,
+      onDone: () => { this.group.remove(fresh); bus.emit('named', { name, kind: w.kind, x: w.x, y: w.y }); } });
+    ui.say(`naming_${name}` as 'naming_Pip');
+  }
+
+  update(timeMs: number): void {
+    for (const w of this.wild) {
+      w.obj.position.y = Math.abs(Math.sin(timeMs * 0.004 + w.phase)) * 3;
+    }
+  }
+}
+
+interface Follower { info: FollowerInfo; obj: THREE.Group; x: number; y: number; fireT: number; hop: number; phase: number }
+
+/** Followers follow in a loose fan and shoot the nearest enemy in range. They cannot die. */
+export class Followers {
+  readonly group = new THREE.Group();
+  private list: Follower[] = [];
+  frozen = false;
+
+  constructor(private c: Ctx, private skills: Skills) {
+    c.s.followers.forEach((f, i) => this.add(f, c.player.x - 40 + i * 20, c.player.y + 50));
+    c.bus.on('named', (n: { name: string; kind: 'goblin' | 'ogre'; x: number; y: number }) => {
+      const info = c.s.followers.find((f) => f.name === n.name);
+      if (info) this.add(info, n.x, n.y);
+    });
+    c.bus.on('wave-clear', () => this.bounce());
+    c.bus.on('awakening', () => {
+      this.frozen = true;
+      c.clock.after(JUICE.awakeningHoldMs, () => { this.frozen = false; });
+    });
+  }
+
+  private add(info: FollowerInfo, x: number, y: number): void {
+    const obj = build(info.kind, true);
+    obj.position.set(x, 0, y);
+    this.group.add(obj);
+    this.list.push({ info, obj, x, y, fireT: this.c.fx.rand() * 600, hop: 0, phase: this.list.length });
+  }
+
+  private bounce(): void {
+    this.list.forEach((f, i) => this.c.clock.tween(f, { to: { hop: 1 }, ms: 180, yoyo: true, repeat: 2, delay: i * 70 }));
+  }
+
+  update(dt: number, timeMs: number): void {
+    const { player, enemies, s } = this.c;
+    const n = this.list.length;
+    const mult = s.stage >= 3 ? FOLLOWERS.seedStageDamageMultiplier : 1;
+    for (let i = 0; i < n; i++) {
+      const f = this.list[i];
+      const stats = FOLLOWERS[f.info.kind];
+      let moving = false;
+      if (!this.frozen) {
+        const a = player.facing + Math.PI + (i - (n - 1) / 2) * 0.75;
+        const tx = player.x + Math.cos(a) * stats.followDistance;
+        const ty = player.y + Math.sin(a) * stats.followDistance;
+        const k = Math.min(1, dt * 0.006);
+        const dx = (tx - f.x) * k;
+        const dy = (ty - f.y) * k;
+        f.x += dx;
+        f.y += dy;
+        moving = Math.abs(dx) + Math.abs(dy) > 0.15;
+        if (moving) f.obj.rotation.y = Math.atan2(dx, dy);
+        f.fireT -= dt;
+        if (f.fireT <= 0) {
+          const e = enemies.nearest(f.x, f.y, stats.range);
+          if (e) {
+            f.obj.rotation.y = Math.atan2(e.x - f.x, e.y - f.y);
+            this.skills.firePellet(f.x, f.y, e, stats.projectileSpeed, stats.range + 40,
+              stats.damage * mult, f.info.kind === 'ogre' ? 0xc98a52 : 0x9be36a);
+            f.fireT = stats.fireMs;
+          } else f.fireT = 200;
+        }
+      } else {
+        f.obj.rotation.y = Math.atan2(player.x - f.x, player.y - f.y);
+      }
+      const run = moving ? Math.abs(Math.sin(timeMs * 0.018 + f.phase)) * 4 : 0;
+      f.obj.position.set(f.x, f.hop * 16 + run, f.y);
+    }
+  }
+
+  drawLabels(): void {
+    for (const f of this.list) this.c.ui.name(f.info.name, f.x, height(f.info.kind) + 10 + f.hop * 16, f.y);
+  }
+}

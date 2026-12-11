@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { toon, glow, GEO, mesh, outline } from '../render/materials';
 import { ENEMY_RADII, type Species } from '../data/enemies';
+import { Model, hasModel, type ModelKey, type Look } from '../render/models';
 
 /** A procedural character: root = position, pivot = facing yaw (+z forward). */
 export interface Rig {
@@ -9,6 +10,8 @@ export interface Rig {
   hulls: THREE.Mesh[];
   height: number;
   animate(timeMs: number, moving: boolean): void;
+  /** Set when the rig is an animated CC0 model (render/models.ts). */
+  model?: Model;
 }
 
 export const WEAK_HULL = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.BackSide });
@@ -193,7 +196,36 @@ function human(r: number, captain: boolean): Rig {
   return R;
 }
 
+/** Dark-fantasy restyle of each species' CC0 model: [model, height in world units, look]. */
+const MODEL_OF: Record<Species, [ModelKey, number, Look]> = {
+  spider:     ['squidle', 40, { tint: 0x7a64a0, glow: 0xb050ff, glowI: 1.2 }],
+  lizard:     ['frog',    36, { tint: 0x6a98a0, glow: 0x20e0ff, glowI: 1.0 }],
+  flameWolf:  ['dino',    46, { tint: 0x8a4a38, glow: 0xff5010, glowI: 1.4 }],
+  packLeader: ['dino',    66, { tint: 0x5a2a20, glow: 0xff7010, glowI: 2.0 }],
+  stormEagle: ['hywirl',  46, { tint: 0x5a64a0, glow: 0x70b0ff, glowI: 1.4 }],
+  soldier:    ['minion',  46, { tint: 0xb8ae9a, eye: 0xff2a10 }],
+  captain:    ['warrior', 60, { tint: 0xa88a84, glow: 0xc01010, glowI: 0.9, eye: 0xff2a10 }],
+};
+
+/** Animated model rig: idle / run loops; damage, wind-up and death play one-shots. */
+function modelRig(sp: Species): Rig {
+  const [key, height, look] = MODEL_OF[sp];
+  const model = new Model(key, height, look);
+  const R = rig(height);
+  R.pivot.add(model.obj);
+  R.model = model;
+  let last = -1;
+  R.animate = (t, moving) => {
+    const dt = last < 0 ? 0 : Math.min(0.1, (t - last) / 1000);
+    last = t;
+    model.setLoop(moving ? 'run' : 'idle');
+    model.update(dt);
+  };
+  return R;
+}
+
 export function buildEnemy(sp: Species): Rig {
+  if (hasModel(MODEL_OF[sp][0])) return modelRig(sp);
   const r = ENEMY_RADII[sp];
   switch (sp) {
     case 'spider': return spider(r);

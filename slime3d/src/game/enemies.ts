@@ -117,6 +117,7 @@ export class Enemies {
     }
     e.hitMs = 90;
     e.rig.pivot.scale.set(1.25, 0.75, 1.25); // squash, springs back in update
+    if (e.windup <= 0) e.rig.model?.play('hit', 1.6);
     if (e.def.gulpable && e.def.boss) e.hp = Math.max(ENEMY_AI.gulpableMinHp, e.hp);
     if (e.hp <= 0) return this.die(e);
     if (e.def.gulpable && !e.weakened && e.hp <= e.maxHp * PLAYER.weakenedThreshold) {
@@ -133,11 +134,15 @@ export class Enemies {
     e.vx = 0;
     e.vy = 0;
     this.fx.hitStop(50);
+    this.setHull(e, OUTLINE);
+    // Animated models play their own death; procedural rigs topple over.
+    const anim = e.rig.model?.play('death', 1.3) ?? false;
     const tilt = { t: 0 };
-    this.clock.tween(tilt, { to: { t: 1 }, ms: 520, ease: (t) => t * t, onDone: () => this.kill(e) });
+    this.clock.tween(tilt, { to: { t: 1 }, ms: anim ? 1100 : 520, ease: (t) => t * t, onDone: () => this.kill(e) });
     this.fx.add(() => {
-      e.rig.pivot.rotation.z = tilt.t * 1.5;
-      e.lift = -tilt.t * e.rig.height * 0.35;
+      e.rig.model?.update(1 / 60);
+      if (!anim) e.rig.pivot.rotation.z = tilt.t * 1.5;
+      e.lift = -(anim ? Math.max(0, tilt.t - 0.7) / 0.3 : tilt.t) * e.rig.height * 0.35;
       return tilt.t < 1 && e.active;
     });
   }
@@ -178,6 +183,7 @@ export class Enemies {
     if (e.hull === m) return;
     e.hull = m;
     for (const h of e.rig.hulls) { h.material = m; h.visible = m !== OUTLINE; }
+    e.rig.model?.tint(m === OUTLINE ? null : (m as THREE.MeshBasicMaterial).color, m === RED_HULL ? 0.28 : 0.3);
   }
 
   update(dt: number, timeMs: number): void {
@@ -195,7 +201,8 @@ export class Enemies {
         continue;
       }
       const moving = Math.abs(e.vx) + Math.abs(e.vy) > 5;
-      e.rig.animate(timeMs, moving);
+      // Off-screen-distance mobs skip skinning updates.
+      if (Math.abs(e.x - p.x) + Math.abs(e.y - p.y) < 2400) e.rig.animate(timeMs, moving);
       // Spring the hit squash back to rest.
       const pv = e.rig.pivot.scale;
       pv.x += (1 - pv.x) * Math.min(1, dt * 0.02);
@@ -260,6 +267,7 @@ export class Enemies {
     if (!p.dead && d < aggro) {
       if (d < contact && e.cooldown <= 0) {
         e.windup = ENEMY_AI.windupMs;
+        e.rig.model?.play('attack', 1.5);
         sfx.windup();
         e.vx = 0;
         e.vy = 0;

@@ -107,3 +107,6 @@ kbd { display: inline-block; min-width: 26px; padding: 2px 7px; margin-right: 6p
 .menu input[type=range] { width: 170px; accent-color: #ffd166; }
 .menu .credits { font-size: 16px; line-height: 1.6; text-align: center; }
 .menu .hint { font-size: 14px; color: #9fb3c8; margin-top: 6px; }
+
+.loading { position: absolute; left: 50%; bottom: 8%; transform: translateX(-50%); color: #e8c77a;
+  font: 600 15px/1.4 Georgia, serif; letter-spacing: 0.12em; text-shadow: 0 2px 8px #000; pointer-events: none; z-index: 60; }

@@ -9,6 +9,7 @@ import { Game } from './game/game';
 import { Ending } from './game/ending';
 import { unlockAudio } from './systems/audio';
 import { ground } from './world/terrain';
+import { preloadModels } from './render/models';
 
 unlockAudio();
 
@@ -42,14 +43,20 @@ function newRunGame(): void {
 }
 
 const menu = new Menu(ui.root, {
-  play: () => { input.enabled = true; game?.start(); input.lock(); },
+  play: () => { if (!game) return; input.enabled = true; game.start(); input.lock(); },
   resume: () => { input.enabled = true; game?.setPaused(false); input.lock(); },
   quit: () => { newRunGame(); input.enabled = false; },
   apply,
 });
 apply(menu.settings);
 input.enabled = false;
-newRunGame();
+const loading = document.createElement('div');
+loading.className = 'loading';
+ui.root.appendChild(loading);
+void preloadModels((k) => { loading.textContent = `Summoning creatures… ${Math.round(k * 100)}%`; }).then(() => {
+  loading.remove();
+  newRunGame();
+});
 
 const openPause = (): void => {
   if (!game?.started || game.leaving || menu.open) return;
@@ -97,7 +104,7 @@ r.gl.setAnimationLoop((now) => {
   r.render(realMs);
 });
 
-if (import.meta.env.DEV) {
+if (import.meta.env.DEV || location.search.includes('test')) {
   (window as unknown as { game: unknown }).game = {
     get zone() { return game; },
     get ending() { return ending; },

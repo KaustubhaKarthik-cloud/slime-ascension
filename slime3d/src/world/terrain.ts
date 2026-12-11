@@ -68,8 +68,47 @@ function segDist(x: number, z: number, ax: number, az: number, bx: number, bz: n
   return { d: Math.hypot(x - (ax + vx * t), z - (az + vz * t)), t };
 }
 
-/** World height at sim point (x, y). Pure function: cheap enough to call per entity per frame. */
+/** Grid resolution of the visible terrain mesh. */
+export const GRID = 240;
+const CELL = WORLD_SIZE / GRID;
+let H: Float32Array | null = null;
+
+function bake(): Float32Array {
+  const h = new Float32Array((GRID + 1) * (GRID + 1));
+  for (let iz = 0; iz <= GRID; iz++) for (let ix = 0; ix <= GRID; ix++) h[iz * (GRID + 1) + ix] = rawGround(ix * CELL, iz * CELL);
+  return h;
+}
+
+/** Height of a grid vertex (used to build the terrain mesh). */
+export function gridHeight(ix: number, iz: number): number {
+  H ??= bake();
+  return H[iz * (GRID + 1) + ix];
+}
+
+/**
+ * World height at sim point (x, y), exactly on the visible terrain mesh (same triangles as
+ * THREE.PlaneGeometry), so nothing floats above or sinks into the ground.
+ */
 export function ground(x: number, z: number): number {
+  H ??= bake();
+  const gx = Math.max(0, Math.min(GRID - 1e-6, x / CELL));
+  const gz = Math.max(0, Math.min(GRID - 1e-6, z / CELL));
+  const ix = Math.floor(gx);
+  const iz = Math.floor(gz);
+  const fx = gx - ix;
+  const fz = gz - iz;
+  const W = GRID + 1;
+  const a = H[iz * W + ix];
+  const b = H[(iz + 1) * W + ix];
+  const c = H[(iz + 1) * W + ix + 1];
+  const d = H[iz * W + ix + 1];
+  // PlaneGeometry splits each cell along the b-d diagonal: triangles (a, b, d) and (b, c, d).
+  if (fx + fz <= 1) return a + (d - a) * fx + (b - a) * fz;
+  return c + (b - c) * (1 - fx) + (d - c) * (1 - fz);
+}
+
+/** The analytic heightfield the mesh is sampled from. */
+function rawGround(x: number, z: number): number {
   const dc = rectDist(x, z, CRATER);
   if (dc === 0) return (fbm(x * 0.02, z * 0.02, 2) - 0.5) * 3; // crater floor
   const base = fbm(x * 0.0009 + 3.1, z * 0.0009 + 7.7);

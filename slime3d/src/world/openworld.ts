@@ -3,7 +3,7 @@ import { Sky } from 'three/examples/jsm/objects/Sky.js';
 import { buildCaveLayout, buildForestLayout, mulberry32, type LayoutItem } from '../data/layout';
 import { toon, glow, GEO } from '../render/materials';
 import {
-  ground, slope, fbm, WORLD_SIZE, CRATER, GATE, VILLAGE_C, HIGHLANDS, FOREST, LAKE, WATER_Y,
+  ground, gridHeight, GRID, slope, fbm, WORLD_SIZE, CRATER, GATE, VILLAGE_C, HIGHLANDS, FOREST, LAKE, WATER_Y,
 } from './terrain';
 
 /** Solid circle in sim space; `top` = world height of its top, so you can fly over it. */
@@ -126,7 +126,7 @@ export class OpenWorld {
 
   // ---------- terrain ----------
   private terrain(): THREE.Mesh {
-    const N = 240;
+    const N = GRID;
     const geo = new THREE.PlaneGeometry(WORLD_SIZE, WORLD_SIZE, N, N).rotateX(-Math.PI / 2).translate(WORLD_SIZE / 2, 0, WORLD_SIZE / 2);
     const pos = geo.attributes.position as THREE.BufferAttribute;
     const col = new Float32Array(pos.count * 3);
@@ -142,7 +142,7 @@ export class OpenWorld {
     for (let i = 0; i < pos.count; i++) {
       const x = pos.getX(i);
       const z = pos.getZ(i);
-      const h = ground(x, z);
+      const h = gridHeight(Math.round(x / (WORLD_SIZE / N)), Math.round(z / (WORLD_SIZE / N)));
       pos.setY(i, h);
       const sl = slope(x, z);
       const n = fbm(x * 0.01, z * 0.01, 2);

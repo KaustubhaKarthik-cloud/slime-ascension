@@ -1,0 +1,185 @@
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
+
+/** CC0 models shipped in public/models (credits in the menu and docs/BRIEF.md). */
+const FILES = {
+  squidle: 'monsters/Squidle.gltf',
+  frog: 'monsters/Frog.gltf',
+  dino: 'monsters/Dino.gltf',
+  birb: 'monsters/Birb.gltf',
+  hywirl: 'monsters/Hywirl.gltf',
+  goblin: 'monsters/Orc_Blob.gltf',
+  ogre: 'monsters/Orc_Skull.gltf',
+  dragon: 'monsters/Dragon_Evolved.gltf',
+  minion: 'kaykit/Skeleton_Minion.glb',
+  warrior: 'kaykit/Skeleton_Warrior.glb',
+  mage: 'kaykit/Mage.glb',
+  animGeneral: 'kaykit/Rig_Medium_General.glb',
+  animMove: 'kaykit/Rig_Medium_MovementBasic.glb',
+} as const;
+export type ModelKey = keyof typeof FILES;
+
+interface Loaded { scene: THREE.Group; clips: THREE.AnimationClip[]; size: THREE.Vector3; minY: number }
+const cache = new Map<ModelKey, Loaded>();
+
+/** Load every model once; a missing file only disables that model (callers fall back). */
+export async function preloadModels(onProgress: (k: number) => void): Promise<void> {
+  const loader = new GLTFLoader();
+  const keys = Object.keys(FILES) as ModelKey[];
+  let done = 0;
+  await Promise.all(keys.map(async (key) => {
+    try {
+      const g = await loader.loadAsync(`${import.meta.env.BASE_URL}models/${FILES[key]}`);
+      g.scene.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(g.scene);
+      cache.set(key, { scene: g.scene, clips: g.animations, size: box.getSize(new THREE.Vector3()), minY: box.min.y });
+    } catch (err) {
+      console.warn('model failed', key, err);
+    }
+    onProgress(++done / keys.length);
+  }));
+  // KayKit characters ship without clips: they share one skeleton with the animation rigs.
+  const shared = [...(cache.get('animGeneral')?.clips ?? []), ...(cache.get('animMove')?.clips ?? [])];
+  for (const k of ['minion', 'warrior', 'mage'] as const) {
+    const m = cache.get(k);
+    if (m && m.clips.length === 0) m.clips = shared;
+  }
+}
+
+/** Fresnel rim glow: keeps the lit shading, outlines the silhouette in the creature's colour. */
+function rim(m: THREE.MeshStandardMaterial, color: number, k: number): void {
+  const u = { value: new THREE.Color(color).multiplyScalar(k) };
+  m.onBeforeCompile = (sh) => {
+    sh.uniforms.uRim = u;
+    sh.fragmentShader = 'uniform vec3 uRim;\n' + sh.fragmentShader.replace('#include <emissivemap_fragment>',
+      '#include <emissivemap_fragment>\n  totalEmissiveRadiance += uRim * pow(max(0.0001, 1.0 - abs(dot(normal, normalize(vViewPosition)))), 2.5);');
+  };
+  m.customProgramCacheKey = () => 'rim';
+}
+
+export const hasModel = (k: ModelKey): boolean => cache.has(k);
+
+export interface Look {
+  /** Multiplies the texture colour (dark-fantasy restyle). */
+  tint?: number;
+  /** Self-glow colour and strength. */
+  glow?: number;
+  glowI?: number;
+  roughness?: number;
+  /** Colour for parts named Glow/Eye (KayKit eyes). */
+  eye?: number;
+}
+
+/** Clip roles the game asks for; each maps to the first name a model has. */
+const ROLES: Record<string, string[]> = {
+  idle: ['Idle', 'Flying_Idle', 'Idle_A'],
+  run: ['Run', 'Fast_Flying', 'Running_A', 'Walk'],
+  walk: ['Walk', 'Flying_Idle', 'Walking_A'],
+  attack: ['Punch', 'Bite_Front', 'Headbutt', 'Throw', 'Weapon'],
+  hit: ['HitReact', 'HitRecieve', 'Hit_A'],
+  death: ['Death', 'Death_A'],
+  jump: ['Jump', 'Jump_Full_Short', 'Jump_Start'],
+  fall: ['Jump_Idle'],
+  cast: ['Weapon', 'Use_Item', 'Interact', 'Throw', 'Punch'],
+  wave: ['Wave', 'Yes', 'Interact'],
+};
+
+/**
+ * A live, animated copy of a model scaled to `height` world units with its feet at y = 0,
+ * facing +z, with its own materials (so tint flashes stay per instance).
+ */
+export class Model {
+  readonly obj: THREE.Group;
+  readonly mixer: THREE.AnimationMixer;
+  readonly height: number;
+  private readonly actions = new Map<string, THREE.AnimationAction>();
+  private readonly mats: THREE.MeshStandardMaterial[] = [];
+  private readonly baseEmissive: THREE.Color[] = [];
+  private loop: THREE.AnimationAction | null = null;
+  private loopName = '';
+  private oneShot: THREE.AnimationAction | null = null;
+
+  constructor(key: ModelKey, height: number, look: Look = {}) {
+    const src = cache.get(key)!;
+    this.obj = new THREE.Group();
+    const inner = cloneSkinned(src.scene) as THREE.Group;
+    const s = height / Math.max(1e-3, src.size.y);
+    inner.scale.setScalar(s);
+    inner.position.y = -src.minY * s;
+    this.obj.add(inner);
+    this.height = height;
+    inner.traverse((o) => {
+      const m = o as THREE.Mesh;
+      if (!m.isMesh) return;
+      m.castShadow = true;
+      m.receiveShadow = true;
+      m.frustumCulled = false; // skinned bounds don't follow the animation
+      const list = Array.isArray(m.material) ? m.material : [m.material];
+      const out = list.map((mat) => {
+        const c = (mat as THREE.MeshStandardMaterial).clone();
+        const glowPart = /glow|eye/i.test(mat.name);
+        if (look.tint !== undefined && !glowPart) c.color.multiply(new THREE.Color(look.tint));
+        if (look.roughness !== undefined) c.roughness = look.roughness;
+        c.metalness = Math.min(c.metalness, 0.2);
+        c.envMapIntensity = 0.6;
+        if (glowPart) { c.emissive.set(look.eye ?? c.color.getHex()); c.color.set(look.eye ?? c.color.getHex()); c.emissiveIntensity = 3; }
+        else if (look.glow !== undefined) rim(c, look.glow, look.glowI ?? 0.6);
+        this.mats.push(c);
+        this.baseEmissive.push(c.emissive.clone().multiplyScalar(c.emissiveIntensity));
+        return c;
+      });
+      m.material = Array.isArray(m.material) ? out : out[0];
+    });
+    this.mixer = new THREE.AnimationMixer(inner);
+    for (const [role, names] of Object.entries(ROLES)) {
+      const clip = names.map((n) => src.clips.find((c) => c.name === n)).find(Boolean);
+      if (clip) this.actions.set(role, this.mixer.clipAction(clip));
+    }
+    this.mixer.addEventListener('finished', (ev) => {
+      if (!this.oneShot || ev.action !== this.oneShot || ev.action === this.actions.get('death')) return;
+      this.oneShot.fadeOut(0.15);
+      this.oneShot = null;
+      this.loop?.reset().fadeIn(0.15).play();
+    });
+    this.setLoop('idle');
+  }
+
+  has(role: string): boolean { return this.actions.has(role); }
+
+  /** Crossfade the looping base animation (idle / walk / run / fall). */
+  setLoop(role: string, speed = 1): void {
+    const a = this.actions.get(role) ?? this.actions.get('idle');
+    if (!a) return;
+    a.timeScale = speed;
+    if (role === this.loopName) return;
+    this.loopName = role;
+    a.reset().setLoop(THREE.LoopRepeat, Infinity).play();
+    if (this.loop && this.loop !== a) a.crossFadeFrom(this.loop, 0.2, false);
+    this.loop = a;
+  }
+
+  /** Play a one-shot over the loop; death holds its last frame. Returns false if missing. */
+  play(role: string, speed = 1): boolean {
+    const a = this.actions.get(role);
+    if (!a) return false;
+    if (this.oneShot && this.oneShot !== a) this.oneShot.fadeOut(0.08);
+    a.reset().setLoop(THREE.LoopOnce, 1);
+    a.clampWhenFinished = role === 'death';
+    a.timeScale = speed;
+    a.fadeIn(0.08).play();
+    this.loop?.fadeOut(0.08);
+    this.oneShot = a;
+    return true;
+  }
+
+  /** Flash the whole model a colour (null restores the restyle's own glow). */
+  tint(color: THREE.Color | null, k = 1): void {
+    for (let i = 0; i < this.mats.length; i++) {
+      const m = this.mats[i];
+      if (color) { m.emissive.copy(color).multiplyScalar(k); m.emissiveIntensity = 1; } else { m.emissive.copy(this.baseEmissive[i]); m.emissiveIntensity = 1; }
+    }
+  }
+
+  update(dtSec: number): void { this.mixer.update(dtSec); }
+}

@@ -76,15 +76,15 @@ Each big thing in the game grows from a small one, and you play that growth inst
   | Power | Taken from |
   |---|---|
   | Water Blade | Cave frog |
-  | Sticky Thread | Cave horror |
-  | Fire Breath | Flame beast |
+  | Chain Snare | Cave imp |
+  | Fire Breath | Flame imp |
   | Lightning Strike | Storm wisp |
 
 - **Followers:** each named creature follows you and fights. Every name grows the village.
 - **Death:** there is no game over. You reform at the village and lose 10% of your mana.
 - **Chapters:**
   1. **The Sealed Cave:** eat three items, steal Water Blade, wake the Old Dragon.
-  2. **The World Above:** gulp the flame beast alpha, name goblins, found the village, take the highlands' storm power, reach the Seed form.
+  2. **The World Above:** gulp the imp chieftain, name goblins, found the village, take the highlands' storm power, reach the Seed form.
   3. **Demon Lord at Dusk:** the human army marches on your village under a blood-red sky. Survive, awaken, and Big Gulp the final wave.
 
 ## Development
@@ -125,7 +125,7 @@ All third-party assets are CC0 (public domain). We credit them anyway, here and 
 
 | Asset | Author | Used for | Licence |
 |---|---|---|---|
-| Ultimate Monsters | Quaternius (quaternius.com) | Cave horror, cave frog, flame beasts, storm wisp, goblins, ogre, Old Dragon | CC0 |
+| Ultimate Monsters | Quaternius (quaternius.com) | Cave frog, storm wisp, Old Dragon (fallback models for the rest) | CC0 |
 | Ultimate Stylized Nature | Quaternius | Forest trees, dead trees, bushes | CC0 |
 | Universal Base Characters (free) | Quaternius | Demon Lord body, hair (restyled: light-blue hair, cyan eyes, jelly arm) | CC0 |
 | Universal Animation Library (free) | Quaternius | Demon Lord animations (idle, jog, sprint, punches, spell, jump, flight) | CC0 |

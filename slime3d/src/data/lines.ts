@@ -26,7 +26,7 @@ export const LINES = {
     "Light, green and open: the forest brings new monsters.",
     // 2. First goblin seen
     "Press Q near a goblin to name it for 50 mana and gain a follower.",
-    // 3. First flame beast seen
+    // 3. First flame imp seen
     "Fast and burning: weaken it with four Water Blades, then gulp it.",
     // 4. Entering the highlands corner
     "The air is different here; a storm wisp hunts above.",
@@ -51,7 +51,7 @@ export const LINES = {
     "Water Blade is fast and straight, best used at range.",
   ],
   skill_stickyThread: [
-    "Sticky Thread acquired: slows enemies 45% for 2.5 seconds.",
+    "Chain Snare acquired: slows enemies 45% for 2.5 seconds.",
     "Slow the fast enemies first, then hit them.",
   ],
   skill_fireBreath: [
@@ -76,9 +76,9 @@ export const LINES = {
   naming_Boulder: ["Boulder is named; an ogre joining is a greater thing."],
 
   // ---------------------------------------------------------------- Death advice
-  death_spider: ["The cave horror is slow; do not stand still, keep moving."],
+  death_spider: ["The cave imp swings hard; do not stand still, keep moving."],
   death_lizard: ["Never fight a frog at full health; weaken it first."],
-  death_wolf: ["Flame beasts are fast; use Sticky Thread before they reach you."],
+  death_wolf: ["Flame imps are fast; use Chain Snare before they reach you."],
   death_leader: ["Do not trade hits with a boss; use Lightning Strike or Fire Breath."],
   death_eagle: ["The storm wisp is the fastest here; hit it from range."],
   death_soldier: ["Soldiers die normally and cannot be gulped; kill them outright."],

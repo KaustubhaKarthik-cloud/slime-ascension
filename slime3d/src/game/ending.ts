@@ -11,7 +11,7 @@ import { SlimeMesh } from '../meshes/slime';
 import { sfx, music } from '../systems/audio';
 
 const SKILL_COLOR: Record<string, number> = {
-  'Water Blade': 0x4fc3f7, 'Sticky Thread': 0xf2f2ea, 'Fire Breath': 0xff7a29, 'Lightning Strike': 0xffe94d,
+  'Water Blade': 0x4fc3f7, 'Chain Snare': 0xc8d2e0, 'Fire Breath': 0xff7a29, 'Lightning Strike': 0xffe94d,
 };
 
 /**

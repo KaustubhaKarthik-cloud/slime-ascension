@@ -34,7 +34,7 @@ export const SKILL_SLOTS: SkillId[] = ['waterBlade', 'stickyThread', 'fireBreath
 
 export const SKILL_NAMES: Record<SkillId | 'bigGulp', string> = {
   waterBlade: 'Water Blade',
-  stickyThread: 'Sticky Thread',
+  stickyThread: 'Chain Snare',
   fireBreath: 'Fire Breath',
   lightningStrike: 'Lightning Strike',
   bigGulp: 'Big Gulp',

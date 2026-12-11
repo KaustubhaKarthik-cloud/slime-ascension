@@ -129,7 +129,7 @@ export class Skills {
       if (!e.active) return;
       enemies.slow(e, t.slowMs);
       this.vfx.web(e, e.def.radius, t.slowMs);
-      fx.burst(e.x, e.y, 0xf2f2ea, 5, 90, 300, 2, e.def.radius);
+      fx.burst(e.x, e.y, 0xc8d2e0, 5, 90, 300, 2, e.def.radius);
     });
   }
 

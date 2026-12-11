@@ -253,11 +253,11 @@ interface UalSpec {
   clothed?: boolean;
 }
 const UAL_OF: Partial<Record<Species, UalSpec>> = {
-  spider: { body: 'imp', height: 46, map: 'beasts/imp_blue.jpg', hide: /Chains/,
+  spider: { body: 'imp', height: 46, map: 'beasts/imp_blue.jpg',
     look: { glow: 0x9a50ff, glowI: 0.25, roughness: 0.6, roles: { attack: 'Sword_Attack', idle: 'Sword_Idle' } } },
-  flameWolf: { body: 'imp', height: 54,
+  flameWolf: { body: 'imp', height: 54, hide: /Chains/,
     look: { glow: 0xff5010, glowI: 0.3, roughness: 0.6, roles: { attack: 'Sword_Attack', idle: 'Sword_Idle' } } },
-  packLeader: { body: 'imp', height: 78, map: 'beasts/imp_green.jpg',
+  packLeader: { body: 'imp', height: 78, map: 'beasts/imp_green.jpg', hide: /Chains/,
     look: { tint: 0x9a7a6a, glow: 0xff7010, glowI: 0.5, roughness: 0.55, roles: { attack: 'Sword_Attack', idle: 'Sword_Idle' } } },
   soldier: { body: 'heroBody', height: 62, clothed: true,
     gear: [['fitBody', 'hero/outfit/soldier.jpg'], ['fitArms', 'hero/outfit/soldier.jpg'], ['fitLegs', 'hero/outfit/legs.jpg'],

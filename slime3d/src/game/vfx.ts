@@ -101,7 +101,7 @@ export class Vfx {
       m.add(core);
       return m;
     });
-    this.rods = new Pool(g, () => new THREE.Mesh(ROD, bm(0xf2f2ea, 1.3, 0.95, false)));
+    this.rods = new Pool(g, () => new THREE.Mesh(ROD, bm(0xc8d2e0, 1.3, 0.95, false)));
     this.fires = new Pool(g, () => {
       const m = new THREE.Mesh(FIRE, bm(0xff7a29, 1.8, 0.75));
       const core = new THREE.Mesh(FIRE, bm(0xffe08a, 2.6, 0.7));
@@ -272,7 +272,7 @@ export class Vfx {
       scMat.opacity = Math.max(0, 1 - t / 2500);
       if (t > 200 && rods.length) {
         for (const m of rods) {
-          (m.material as THREE.MeshBasicMaterial).color.setHex(0xf2f2ea).multiplyScalar(1.3);
+          (m.material as THREE.MeshBasicMaterial).color.setHex(0xc8d2e0).multiplyScalar(1.3);
           this.rods.put(m);
         }
         rods.length = 0;

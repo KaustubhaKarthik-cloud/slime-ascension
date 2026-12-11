@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { toon, glow, GEO, mesh, outline } from '../render/materials';
+import { Model, hasModel } from '../render/models';
 
 function part(parent: THREE.Object3D, geo: THREE.BufferGeometry, mat: THREE.Material,
   x: number, y: number, z: number, sx: number, sy: number, sz: number): THREE.Mesh {
@@ -16,6 +17,10 @@ export const OGRE_R = 22;
 export function goblin(named: boolean): THREE.Group {
   const r = GOBLIN_R;
   const g = new THREE.Group();
+  if (hasModel('goblin')) {
+    g.add(new Model('goblin', r * 2.4, named ? { tint: 0xa8b080, glow: 0xffc040, glowI: 1.1 } : { tint: 0x9aa480 }).auto().obj);
+    return g;
+  }
   const body = part(g, GEO.sphere, toon(named ? 0x5fbf4a : 0x6f9a52), 0, 0.85 * r, 0, 0.8 * r, 0.85 * r, 0.75 * r);
   outline(body);
   for (const sx of [-1, 1]) {
@@ -30,6 +35,10 @@ export function goblin(named: boolean): THREE.Group {
 export function ogre(named: boolean): THREE.Group {
   const r = OGRE_R;
   const g = new THREE.Group();
+  if (hasModel('ogre')) {
+    g.add(new Model('ogre', r * 2.5, named ? { tint: 0xa89478, glow: 0xffc040, glowI: 1.1 } : { tint: 0xa39684 }).auto().obj);
+    return g;
+  }
   const body = part(g, GEO.sphere, toon(named ? 0xc98a52 : 0xa87850), 0, 0.95 * r, 0, 0.95 * r, 0.95 * r, 0.85 * r);
   outline(body);
   for (const sx of [-1, 1]) {
@@ -71,8 +80,17 @@ export function manaCrystal(): THREE.Group {
 }
 
 /** The Old Dragon: a huge sleeping silhouette with one eye that opens. */
-export function dragon(r: number): { root: THREE.Group; eye: THREE.Mesh; lid: THREE.Mesh } {
+export function dragon(r: number): { root: THREE.Group; eye: THREE.Mesh; lid: THREE.Mesh; model?: Model } {
   const g = new THREE.Group();
+  if (hasModel('dragon')) {
+    // Asleep: the death clip held on its last frame lies it down; waking releases it into its hover.
+    const model = new Model('dragon', r * 1.25, { tint: 0x3a4058, glow: 0xffb040, glowI: 1.2, roughness: 0.6 }).auto(false);
+    model.obj.rotation.y = -Math.PI / 2; // head toward the barrier (-x)
+    model.play('death', 4);
+    g.add(model.obj);
+    const hidden = (): THREE.Mesh => { const m = new THREE.Mesh(); m.visible = false; g.add(m); return m; };
+    return { root: g, eye: hidden(), lid: hidden(), model };
+  }
   const dark = toon(0x1a1f2c);
   const edge = toon(0x46536e);
   part(g, GEO.sphere, dark, 0, 0.45 * r, 0, 0.85 * r, 0.5 * r, 0.6 * r);

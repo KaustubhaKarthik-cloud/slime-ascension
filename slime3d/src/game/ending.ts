@@ -6,6 +6,7 @@ import { LINES } from '../data/lines';
 import { Clock } from '../core/clock';
 import { toon, glow, GEO, mesh } from '../render/materials';
 import { herb, goblin } from '../meshes/creatures';
+import { tickModels } from '../render/models';
 import { SlimeMesh } from '../meshes/slime';
 import { sfx, music } from '../systems/audio';
 
@@ -144,6 +145,7 @@ export class Ending {
 
   update(realMs: number): void {
     this.clock.update(realMs);
+    tickModels(realMs / 1000);
     const t = this.clock.now;
     this.slime.update(realMs, t, 0, 0);
     for (let i = 0; i < this.items.length; i++) this.items[i].rotation.y = i === 4 ? 0 : t * 0.0006 + i;

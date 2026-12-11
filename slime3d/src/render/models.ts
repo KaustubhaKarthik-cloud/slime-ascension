@@ -55,7 +55,7 @@ export async function preloadModels(onProgress: (k: number) => void): Promise<vo
 }
 
 /** Fresnel rim glow: keeps the lit shading, outlines the silhouette in the creature's colour. */
-function rim(m: THREE.MeshStandardMaterial, color: number, k: number): void {
+function rim(m: THREE.MeshStandardMaterial, color: number, k: number): { value: THREE.Color } {
   const u = { value: new THREE.Color(color).multiplyScalar(k) };
   m.onBeforeCompile = (sh) => {
     sh.uniforms.uRim = u;
@@ -63,6 +63,28 @@ function rim(m: THREE.MeshStandardMaterial, color: number, k: number): void {
       '#include <emissivemap_fragment>\n  totalEmissiveRadiance += uRim * pow(max(0.0001, 1.0 - abs(dot(normal, normalize(vViewPosition)))), 2.5);');
   };
   m.customProgramCacheKey = () => 'rim';
+  return u;
+}
+
+/** Models animated by tickModels (props, followers, the dragon); enemies drive their own. */
+const live = new Set<Model>();
+const tmpV = new THREE.Vector3();
+
+/** Advance auto models; walk / idle follows how fast each one moves. */
+export function tickModels(dtSec: number): void {
+  if (dtSec <= 0) return;
+  for (const m of live) {
+    if (!m.obj.parent) { if (m.wasLive) live.delete(m); continue; }
+    m.wasLive = true;
+    if (m.locomotion) {
+      m.obj.getWorldPosition(tmpV);
+      const sp = Math.hypot(tmpV.x - m.lastPos.x, tmpV.z - m.lastPos.z) / dtSec;
+      m.lastPos.copy(tmpV);
+      m.speed += (sp - m.speed) * Math.min(1, dtSec * 8);
+      m.setLoop(m.speed > 90 ? 'run' : m.speed > 10 ? 'walk' : 'idle');
+    }
+    m.update(dtSec);
+  }
 }
 
 /** Static meshes of a model as (geometry, material) pairs, normalised to height 1, feet at 0, for instancing. */
@@ -134,6 +156,11 @@ export class Model {
   private loop: THREE.AnimationAction | null = null;
   private loopName = '';
   private oneShot: THREE.AnimationAction | null = null;
+  private rims: { u: { value: THREE.Color }; base: THREE.Color }[] = [];
+  locomotion = true;
+  wasLive = false;
+  speed = 0;
+  readonly lastPos = new THREE.Vector3();
 
   constructor(key: ModelKey, height: number, look: Look = {}) {
     const src = cache.get(key)!;
@@ -161,7 +188,7 @@ export class Model {
         c.metalness = Math.min(c.metalness, 0.2);
         c.envMapIntensity = 0.6;
         if (glowPart) { c.emissive.set(look.eye ?? c.color.getHex()); c.color.set(look.eye ?? c.color.getHex()); c.emissiveIntensity = 3; }
-        else if (look.glow !== undefined) rim(c, look.glow, look.glowI ?? 0.6);
+        else if (look.glow !== undefined) this.rims.push({ u: rim(c, look.glow, look.glowI ?? 0.6), base: new THREE.Color(look.glow).multiplyScalar(look.glowI ?? 0.6) });
         this.mats.push(c);
         this.baseEmissive.push(c.emissive.clone().multiplyScalar(c.emissiveIntensity));
         return c;
@@ -202,6 +229,20 @@ export class Model {
       .multiply(new THREE.Matrix4().compose(p, o.quaternion, o.scale));
     m.decompose(o.position, o.quaternion, o.scale);
     bone.add(o);
+  }
+
+  /** Animate from tickModels; locomotion picks walk / idle from movement. */
+  auto(locomotion = true): this { this.locomotion = locomotion; live.add(this); return this; }
+
+  /** Scale the rim glow (1 = as styled). */
+  glow(k: number): void { for (const r of this.rims) r.u.value.copy(r.base).multiplyScalar(k); }
+
+  /** End a held one-shot (e.g. a death pose) and return to the loop. */
+  release(): void {
+    if (!this.oneShot) return;
+    this.oneShot.fadeOut(0.6);
+    this.oneShot = null;
+    this.loop?.reset().fadeIn(0.6).play();
   }
 
   has(role: string): boolean { return this.actions.has(role); }

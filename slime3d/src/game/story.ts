@@ -4,6 +4,7 @@ import type { LineKey } from '../data/lines';
 import type { Species } from '../data/enemies';
 import { STAGE_CAMERA } from '../render/renderer';
 import { dragon } from '../meshes/creatures';
+import type { Model } from '../render/models';
 import { glow, GEO } from '../render/materials';
 import type { Ctx } from './ctx';
 import { firstTime } from '../systems/state';
@@ -137,6 +138,8 @@ export class Dragon {
   readonly group = new THREE.Group();
   private eye: THREE.Mesh;
   private lid: THREE.Mesh;
+  private model: Model | undefined;
+  private awake = false;
   private barrier: THREE.Mesh;
   private exit: THREE.Group | null = null;
   private busy = false;
@@ -148,6 +151,7 @@ export class Dragon {
     dr.root.position.set(d.x, ground(d.x, d.y), d.y);
     this.eye = dr.eye;
     this.lid = dr.lid;
+    this.model = dr.model;
     this.group.add(dr.root);
     const b = CRATER;
     const mat = glow(0x7b61ff, 1.6, 0.35).clone();
@@ -263,6 +267,10 @@ export class Dragon {
     this.open += ((near ? 1 : 0) - this.open) * Math.min(1, dt * 0.004);
     this.lid.scale.y = DRAGON_R * 0.04 * (1 - this.open) + 0.01;
     this.lid.position.y = DRAGON_R * (0.3 + 0.03 * this.open);
+    if (this.model) {
+      this.model.glow(0.15 + this.open * 1.2);
+      if (this.open > 0.7 && !this.awake) { this.awake = true; this.model.release(); }
+    }
     this.eye.scale.y = DRAGON_R * 0.035 * (0.15 + 0.85 * this.open);
     (this.barrier.material as THREE.MeshBasicMaterial).opacity = s.stats.named ? 0.12 : 0.22 + 0.14 * Math.sin(timeMs * 0.003);
     if (this.exit) {

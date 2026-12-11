@@ -8,6 +8,7 @@ import type { Input } from '../core/input';
 import type { CameraRig } from '../core/camera';
 import { STAGE_CAMERA, type Renderer } from '../render/renderer';
 import { OpenWorld } from '../world/openworld';
+import { tickModels } from '../render/models';
 import { ground, VILLAGE_C, CRATER } from '../world/terrain';
 import type { Ui } from '../ui/ui';
 import { firstTime, type RunState } from '../systems/state';
@@ -256,6 +257,7 @@ export class Game {
       this.dragon.update(dt, t);
       c.world.update(player.x, player.y, t);
       c.fx.update(realMs, dt);
+      tickModels(dt / 1000);
       if (s.zone === 3) music.setIntensity(Math.min(1, c.enemies.list.length / 10));
     }
     if (this.disposed) return; // the run ended during this frame's clock tick

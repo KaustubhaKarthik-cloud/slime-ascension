@@ -32,7 +32,7 @@ const CONTROLS = `
 
 /**
  * Main menu (over a slow flyover of the world) and the pause menu. Settings persist in
- * localStorage. All DOM: no assets.
+ * localStorage. All DOM.
  */
 export class Menu {
   readonly settings = loadSettings();
@@ -99,7 +99,10 @@ export class Menu {
     this.render(`<h2>Credits</h2><div class="panel credits">
       Team T1 · Game Jam Hyderabad 2026 · theme: Small Beginnings<br>
       Built with Three.js, TypeScript and Vite.<br>
-      Every model, texture, sound and note is generated in code at runtime: no external assets.<br>
+      Creature, character and nature models (CC0, public domain), restyled in-engine:<br>
+      · Ultimate Monsters and Ultimate Stylized Nature by Quaternius (quaternius.com)<br>
+      · KayKit Adventurers and Skeletons by Kay Lousberg (kaylousberg.itch.io)<br>
+      The slime, world, cave, effects, sounds and music are made in code at runtime.<br>
       AI assistance: Claude (Anthropic) via Claude Code.</div>`, [['Back', () => this.back()]]);
   }
 

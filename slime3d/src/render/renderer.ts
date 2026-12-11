@@ -3,6 +3,26 @@ import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
+
+/** Dark-fantasy grade in display space: contrast, split toning (cool shadows, warm highlights), vignette. */
+const GRADE = {
+  uniforms: { tDiffuse: { value: null }, uVignette: { value: 0.42 }, uSat: { value: 0.9 }, uContrast: { value: 1.12 } },
+  vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+  fragmentShader: `
+    uniform sampler2D tDiffuse; uniform float uVignette; uniform float uSat; uniform float uContrast; varying vec2 vUv;
+    void main() {
+      vec4 t = texture2D(tDiffuse, vUv);
+      vec3 c = t.rgb;
+      float l = dot(c, vec3(0.299, 0.587, 0.114));
+      c = mix(vec3(l), c, uSat);
+      c = (c - 0.5) * uContrast + 0.5;
+      c += mix(vec3(-0.012, 0.0, 0.035), vec3(0.04, 0.018, -0.025), smoothstep(0.15, 0.85, l));
+      vec2 d = vUv - 0.5;
+      c *= 1.0 - uVignette * smoothstep(0.25, 0.85, length(d * vec2(1.15, 1.0)));
+      gl_FragColor = vec4(clamp(c, 0.0, 1.0), t.a);
+    }`,
+};
 
 /**
  * The camera IS the theme: the tiny slime gets a close, low third-person arm, so the world
@@ -47,6 +67,7 @@ export class Renderer {
     this.bloom = new UnrealBloomPass(new THREE.Vector2(480, 320), 0.42, 0.3, 1.05);
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
+    this.composer.addPass(new ShaderPass(GRADE));
     window.addEventListener('resize', () => this.resize());
     this.resize();
   }

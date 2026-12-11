@@ -17,6 +17,13 @@ const FILES = {
   rogue: 'kaykit/Rogue_Hooded.glb',
   animGeneral: 'kaykit/Rig_Medium_General.glb',
   animMove: 'kaykit/Rig_Medium_MovementBasic.glb',
+  maple1: 'nature/MapleTree_1.gltf',
+  maple2: 'nature/MapleTree_2.gltf',
+  birch1: 'nature/BirchTree_1.gltf',
+  dead1: 'nature/DeadTree_1.gltf',
+  dead2: 'nature/DeadTree_2.gltf',
+  bush: 'nature/Bush.gltf',
+  bushFlowers: 'nature/Bush_Flowers.gltf',
 } as const;
 export type ModelKey = keyof typeof FILES;
 
@@ -56,6 +63,31 @@ function rim(m: THREE.MeshStandardMaterial, color: number, k: number): void {
       '#include <emissivemap_fragment>\n  totalEmissiveRadiance += uRim * pow(max(0.0001, 1.0 - abs(dot(normal, normalize(vViewPosition)))), 2.5);');
   };
   m.customProgramCacheKey = () => 'rim';
+}
+
+/** Static meshes of a model as (geometry, material) pairs, normalised to height 1, feet at 0, for instancing. */
+const partsCache = new Map<ModelKey, { geo: THREE.BufferGeometry; mat: THREE.Material }[]>();
+export function modelParts(key: ModelKey): { geo: THREE.BufferGeometry; mat: THREE.Material }[] | null {
+  const src = cache.get(key);
+  if (!src) return null;
+  let out = partsCache.get(key);
+  if (out) return out;
+  out = [];
+  const k = 1 / Math.max(1e-3, src.size.y);
+  const box = new THREE.Box3().setFromObject(src.scene);
+  const cx = (box.min.x + box.max.x) / 2;
+  const cz = (box.min.z + box.max.z) / 2;
+  src.scene.traverse((o) => {
+    const m = o as THREE.Mesh;
+    if (!m.isMesh || Array.isArray(m.material)) return;
+    const geo = m.geometry.clone().applyMatrix4(m.matrixWorld).translate(-cx, -src.minY, -cz).scale(k, k, k);
+    const mat = (m.material as THREE.MeshStandardMaterial).clone();
+    if (mat.transparent) { mat.transparent = false; mat.alphaTest = 0.45; mat.side = THREE.DoubleSide; }
+    mat.envMapIntensity = 0.5;
+    out!.push({ geo, mat });
+  });
+  partsCache.set(key, out);
+  return out;
 }
 
 export const hasModel = (k: ModelKey): boolean => cache.has(k);

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { Sky } from 'three/examples/jsm/objects/Sky.js';
 import { buildCaveLayout, buildForestLayout, mulberry32, type LayoutItem } from '../data/layout';
 import { toon, glow, GEO } from '../render/materials';
+import { modelParts, type ModelKey } from '../render/models';
 import {
   ground, gridHeight, GRID, caveRoof, caveDepth, slope, fbm, WORLD_SIZE, CRATER, GATE, VILLAGE_C, HIGHLANDS, FOREST, LAKE, WATER_Y,
 } from './terrain';
@@ -68,8 +69,8 @@ const BLADES = (() => {
 })();
 
 const LOOK = {
-  day: { sunEl: 38, sunAz: 140, sunColor: 0xfff1dc, sunI: 2.0, hemiSky: 0xbfd8ff, hemiGround: 0x5a4a32, hemiI: 0.9, fog: 0xa9c6e0, turb: 5, ray: 1.2, exp: 0.55 },
-  dusk: { sunEl: 3, sunAz: 245, sunColor: 0xff8a4c, sunI: 1.6, hemiSky: 0x6a5aa8, hemiGround: 0x2a1a3a, hemiI: 0.55, fog: 0x4a3558, turb: 9, ray: 3, exp: 0.42 },
+  day: { sunEl: 24, sunAz: 125, sunColor: 0xffd3a0, sunI: 2.3, hemiSky: 0x9aaedc, hemiGround: 0x3a2c1e, hemiI: 0.75, fog: 0x96a4c0, turb: 7, ray: 1.8, exp: 0.52 },
+  dusk: { sunEl: 3, sunAz: 245, sunColor: 0xff5a30, sunI: 1.7, hemiSky: 0x6a3a6a, hemiGround: 0x2a1022, hemiI: 0.5, fog: 0x4a2238, turb: 10, ray: 3.2, exp: 0.42 },
 };
 
 /** The whole open world: terrain, sky, light, decor, water, colliders, the crater gate. */
@@ -228,6 +229,15 @@ export class OpenWorld {
       b.add('rock', ROCK, toon(0xffffff, 0, 1, 0.92), x, h + s * 0.2, z, s, s * (0.5 + rng() * 0.4), s * (0.7 + rng() * 0.5), rng() * 6, rng() < 0.5 ? 0x8b9096 : 0x9a8f84);
       if (s > 22) this.colliders.push({ x, y: z, r: s * 0.85, top: h + s * 0.7 });
     }
+    // Bushes scattered through the wilds (no collision).
+    for (let i = 0; i < 420 * density; i++) {
+      const x = 200 + rng() * (WORLD_SIZE - 400);
+      const z = 200 + rng() * (WORLD_SIZE - 400);
+      if (avoid(x, z)) continue;
+      const h = ground(x, z);
+      if (h < 4 || h > 380 || slope(x, z) > 0.8) continue;
+      this.model(b, rng() < 0.7 ? 'bush' : 'bushFlowers', x, h - 1, z, 18 + rng() * 22, rng() * 6, 0x8e9682);
+    }
     // Grass and flowers (no collision).
     const grassN = Math.floor(9000 * density);
     for (let i = 0; i < grassN; i++) {
@@ -244,6 +254,22 @@ export class OpenWorld {
         b.add('flower', GEO.sphereLo, toon(0xffffff), x + 4, h + s * 0.9, z, 2.2, 1.6, 2.2, 0, fc, false);
       }
     }
+  }
+
+  /** Instance a CC0 nature model (all its parts) at height `height`; false if not loaded. */
+  private model(b: Batch, key: ModelKey, x: number, h: number, z: number, height: number, ry: number, tint: number): boolean {
+    const parts = modelParts(key);
+    if (!parts) return false;
+    parts.forEach((p, i) => b.add(`${key}:${i}`, p.geo, p.mat, x, h, z, height, height, height, ry, tint));
+    return true;
+  }
+
+  /** Forest hero tree: a modelled maple or birch, darkened for the dark-fantasy palette. */
+  private heroTree(b: Batch, x: number, h: number, z: number, s: number, rng: () => number): void {
+    const key = (['maple1', 'maple2', 'birch1'] as const)[Math.floor(rng() * 3)];
+    const g = 0.55 + rng() * 0.2;
+    if (!this.model(b, key, x, h - 2, z, 2.4 * s, rng() * 6, new THREE.Color(g, g * 1.02, g * 0.92).getHex())) return this.broadleaf(b, x, h, z, s, rng);
+    this.colliders.push({ x, y: z, r: 0.2 * s + 6, top: h + 2.3 * s });
   }
 
   private broadleaf(b: Batch, x: number, h: number, z: number, s: number, rng: () => number): void {
@@ -298,13 +324,14 @@ export class OpenWorld {
         b.add('pebble', ROCK, toon(0xffffff, 0, 1, 0.9), x, h + 0.2 * s, y, 0.35 * s, 0.25 * s, 0.35 * s, ry, 0x5a6378);
         break;
       case 'tree':
-        this.broadleaf(b, x, ground(x, y + s * 0.85), y + s * 0.85, s, rng);
+        this.heroTree(b, x, ground(x, y + s * 0.85), y + s * 0.85, s, rng);
         break;
       case 'burntTree':
-        b.add('trunk', TRUNK, toon(0xffffff, 0, 1, 0.95), x, h, y, 0.07 * s, 1.6 * s, 0.07 * s, ry, 0x3a2e28);
+        if (!this.model(b, rng() < 0.5 ? 'dead1' : 'dead2', x, h - 2, y, 1.9 * s, ry, 0x6a5a50)) b.add('trunk', TRUNK, toon(0xffffff, 0, 1, 0.95), x, h, y, 0.07 * s, 1.6 * s, 0.07 * s, ry, 0x3a2e28);
         this.colliders.push({ x, y, r: it.collisionRadius, top: h + 1.6 * s });
         break;
       case 'bush':
+        if (this.model(b, rng() < 0.6 ? 'bush' : 'bushFlowers', x, h - 1, y, 0.9 * s, ry, 0x9aa08c)) break;
         b.add('bush', BLOB, toon(0xffffff, 0, 1, 0.85), x, h + 0.35 * s, y, 0.75 * s, 0.55 * s, 0.75 * s, ry, 0x2f6b34);
         b.add('berry', GEO.sphereLo, toon(0xe87aa1), x + 0.3 * s, h + 0.75 * s, y + 0.3 * s, 0.09 * s, 0.09 * s, 0.09 * s, 0, 0xffffff, false);
         break;

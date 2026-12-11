@@ -216,6 +216,29 @@ export class Humanoid {
  * jelly with a rim glow, plus our own glowing eyes, gold core, wings and horns.
  * Same public surface as Humanoid, so the player and skills code doesn't change.
  */
+/** Bat wing from the stage 4 sheet: arm along the top edge, four finger tips, scalloped membrane. */
+const BAT_TIPS: Array<[number, number]> = [[-1.6, 0.55], [-1.45, -0.1], [-1.05, -0.48], [-0.58, -0.62]];
+const BAT = (() => {
+  const s = new THREE.Shape();
+  s.moveTo(0, 0.08);
+  s.lineTo(-0.4, 0.45);
+  s.lineTo(-0.9, 0.72);
+  s.lineTo(...BAT_TIPS[0]);
+  s.quadraticCurveTo(-1.25, 0.22, ...BAT_TIPS[1]);
+  s.quadraticCurveTo(-1.1, -0.08, ...BAT_TIPS[2]);
+  s.quadraticCurveTo(-0.78, -0.25, ...BAT_TIPS[3]);
+  s.quadraticCurveTo(-0.3, -0.25, 0, -0.12);
+  s.closePath();
+  return new THREE.ShapeGeometry(s, 10);
+})();
+const HERO_TEX = (() => {
+  const t = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}models/kaykit/hero.png`);
+  t.flipY = false; // glTF UV convention
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.magFilter = THREE.NearestFilter;
+  return t;
+})();
+
 export class ModelHumanoid {
   readonly root = new THREE.Group();
   readonly inner = new THREE.Group();
@@ -231,11 +254,20 @@ export class ModelHumanoid {
   private lastPunch = 0;
   private lastCast = 0;
   private lean = 0;
+  /** Anime proportions on the chibi rig: smaller head, longer body. */
+  private headBone: THREE.Object3D | null = null;
+  private stretchY = 1;
 
   constructor(stage: 3 | 4) {
     const big = stage === 4;
     this.height = big ? 72 : 58;
     const eyeC = big ? 0xffc93c : 0x8ff0ff;
+    if (hasModel('hero')) {
+      this.model = new Model('hero', this.height, { map: HERO_TEX, roughness: 0.6, glow: 0x7fd8ff, glowI: 0.25 });
+      this.root.add(this.model.obj);
+      this.core = this.dressHero(big);
+      return;
+    }
     this.model = new Model('rogue', this.height, big
       ? { tint: 0x4a3068, glow: 0xffb030, glowI: 0.8, roughness: 0.4 }
       : { tint: 0x5a78c0, glow: 0x7fd8ff, glowI: 0.8, roughness: 0.4 });
@@ -282,6 +314,88 @@ export class ModelHumanoid {
     }
   }
 
+  /**
+   * The Demon Lord from the design sheet: light-blue hair, black coat with gold trim and a fur
+   * collar, cream scarf, a jelly left arm, a blue core glowing through the chest, black bat wings.
+   * Stage 3 is the same boy before the full awakening: smaller wings, no fur collar.
+   */
+  private dressHero(big: boolean): THREE.Mesh {
+    const m = this.model;
+    const H = this.height;
+    const head = m.box('Rogue_Head') ?? new THREE.Box3(new THREE.Vector3(-8, H * 0.6, -8), new THREE.Vector3(8, H, 8));
+    const body = m.box('Rogue_Body') ?? new THREE.Box3(new THREE.Vector3(-8, H * 0.2, -6), new THREE.Vector3(8, H * 0.6, 6));
+    const chest = body.getCenter(new THREE.Vector3());
+    const hw = (head.max.x - head.min.x) * 0.5;
+    this.inner.position.copy(chest);
+    this.root.add(this.inner);
+    this.headBone = m.obj.getObjectByName('head') ?? null;
+    this.stretchY = 1.14;
+    // Jelly left arm: the slime body showing through.
+    const arm = m.obj.getObjectByName('Rogue_ArmLeft') as THREE.Mesh | undefined;
+    if (arm) {
+      const j = jelly(0x6aa4dc, 0xcfeaff, 0.8, 0);
+      j.emissive = new THREE.Color(0x1a4a7a);
+      arm.material = j;
+      arm.castShadow = false;
+    }
+    const neckY = body.max.y - H * 0.015;
+    // Cream scarf: a soft roll round the neck, one tail falling over the chest.
+    const scarfMat = new THREE.MeshStandardMaterial({ color: 0xefe4c8, roughness: 0.9, emissive: 0x2a251c });
+    const roll = new THREE.Mesh(new THREE.TorusGeometry(hw * 0.62, hw * 0.2, 10, 22), scarfMat);
+    roll.rotation.x = Math.PI / 2;
+    roll.scale.set(1, 1, 0.9);
+    roll.castShadow = true;
+    m.attach('chest', roll, new THREE.Vector3(0, neckY, (body.min.z + body.max.z) / 2));
+    const tailG = new THREE.BoxGeometry(hw * 0.34, H * 0.2, hw * 0.08).translate(0, -H * 0.1, 0);
+    const tail = new THREE.Mesh(tailG, scarfMat);
+    tail.rotation.set(0.12, 0, 0.18);
+    m.attach('chest', tail, new THREE.Vector3(hw * 0.3, neckY - hw * 0.1, body.max.z + hw * 0.08));
+    // Black fur collar on the coat (stage 4): a ring of shaggy tufts.
+    if (big) {
+      const fur = new THREE.MeshStandardMaterial({ color: 0x15151a, roughness: 1, flatShading: true });
+      const tuft = new THREE.IcosahedronGeometry(hw * 0.3, 0);
+      // Shoulders and back only: the scarf stays visible in front.
+      for (let i = 0; i < 13; i++) {
+        const a = Math.PI * 0.42 + (i / 12) * Math.PI * 1.16;
+        const t = new THREE.Mesh(tuft, fur);
+        t.rotation.set(i * 1.3, i * 0.7, i * 2.1);
+        t.scale.set(1, 0.8 + (i % 3) * 0.2, 1);
+        t.castShadow = true;
+        m.attach('chest', t, new THREE.Vector3(Math.sin(a) * hw * 1.0, neckY - hw * 0.15 + (Math.cos(a) < 0 ? hw * 0.15 : 0), (body.min.z + body.max.z) / 2 + Math.cos(a) * hw * 0.8));
+      }
+    }
+    // Blue core glowing through the chest.
+    const core = new THREE.Mesh(new THREE.IcosahedronGeometry(H * 0.032, 1), glow(0x5fd0ff, 3));
+    core.position.set(-hw * 0.15, chest.y + H * 0.02, body.max.z + H * 0.004);
+    m.obj.add(core);
+    const halo = new THREE.Mesh(new THREE.SphereGeometry(H * 0.06, 12, 10), glow(0x3aa0ff, 0.9, 0.35));
+    core.add(halo);
+    // Black bat wings from between the shoulder blades.
+    const membrane = new THREE.MeshStandardMaterial({ color: 0x141018, roughness: 0.55, side: THREE.DoubleSide,
+      emissive: 0x1a0a22, transparent: true, opacity: 0.96 });
+    const boneMat = new THREE.MeshStandardMaterial({ color: 0x0a080c, roughness: 0.4 });
+    const ws = H * (big ? 0.62 : 0.4);
+    for (const side of [-1, 1]) {
+      const w = new THREE.Mesh(BAT, membrane);
+      w.scale.set(-side * ws, ws, ws);
+      w.castShadow = true;
+      // Finger bones from the wrist to each tip.
+      const wrist = new THREE.Vector2(-0.9, 0.72);
+      for (const [x, y] of [[0, 0.08] as [number, number], ...BAT_TIPS]) {
+        const d = new THREE.Vector2(x, y).sub(wrist);
+        const b = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.012, d.length(), 5), boneMat);
+        b.position.set(wrist.x + d.x / 2, wrist.y + d.y / 2, 0.01);
+        b.rotation.z = Math.atan2(d.y, d.x) - Math.PI / 2;
+        w.add(b);
+      }
+      const holder = new THREE.Group();
+      holder.add(w);
+      m.attach('chest', holder, new THREE.Vector3(side * H * 0.03, chest.y + H * 0.07, body.min.z));
+      this.wings.push(w);
+    }
+    return core;
+  }
+
   update(dt: number, timeMs: number, speed01: number, air: Air): void {
     const m = this.model;
     const sp = Math.min(1.4, speed01);
@@ -293,10 +407,12 @@ export class ModelHumanoid {
     this.lastPunch = this.punch;
     this.lastCast = this.cast;
     m.update(dt / 1000);
+    this.headBone?.scale.setScalar(0.72);
     // Lean into flight; wings beat harder in the air.
     const want = air === 'fly' ? 0.45 + sp * 0.4 : 0;
     this.lean += (want - this.lean) * Math.min(1, dt * 0.008);
     m.obj.rotation.x = this.lean;
+    m.obj.scale.set(1, this.stretchY, 1);
     let wingFlap = Math.sin(timeMs * 0.003) * 0.12;
     if (air !== 'ground') { this.flap += dt * (air === 'fly' ? 0.012 : 0.02); wingFlap = Math.sin(this.flap) * 0.7; }
     for (let i = 0; i < this.wings.length; i++) this.wings[i].rotation.y = (i === 0 ? -1 : 1) * (0.35 + wingFlap);
@@ -307,4 +423,4 @@ export class ModelHumanoid {
 }
 
 export type Body = Humanoid | ModelHumanoid;
-export const makeBody = (stage: 3 | 4): Body => (hasModel('rogue') ? new ModelHumanoid(stage) : new Humanoid(stage));
+export const makeBody = (stage: 3 | 4): Body => (hasModel('hero') || hasModel('rogue') ? new ModelHumanoid(stage) : new Humanoid(stage));

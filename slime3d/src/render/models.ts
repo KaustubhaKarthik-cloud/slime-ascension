@@ -15,6 +15,7 @@ const FILES = {
   minion: 'kaykit/Skeleton_Minion.glb',
   warrior: 'kaykit/Skeleton_Warrior.glb',
   rogue: 'kaykit/Rogue_Hooded.glb',
+  hero: 'kaykit/Rogue.glb',
   animGeneral: 'kaykit/Rig_Medium_General.glb',
   animMove: 'kaykit/Rig_Medium_MovementBasic.glb',
   maple1: 'nature/MapleTree_1.gltf',
@@ -48,7 +49,7 @@ export async function preloadModels(onProgress: (k: number) => void): Promise<vo
   }));
   // KayKit characters ship without clips: they share one skeleton with the animation rigs.
   const shared = [...(cache.get('animGeneral')?.clips ?? []), ...(cache.get('animMove')?.clips ?? [])];
-  for (const k of ['minion', 'warrior', 'rogue'] as const) {
+  for (const k of ['minion', 'warrior', 'rogue', 'hero'] as const) {
     const m = cache.get(k);
     if (m && m.clips.length === 0) m.clips = shared;
   }
@@ -124,6 +125,8 @@ export interface Look {
   glow?: number;
   glowI?: number;
   roughness?: number;
+  /** Replacement palette texture (KayKit atlas layout). */
+  map?: THREE.Texture;
   /** Colour for parts named Glow/Eye (KayKit eyes). */
   eye?: number;
 }
@@ -187,6 +190,7 @@ export class Model {
         const c = (mat as THREE.MeshStandardMaterial).clone();
         const glowPart = /glow|eye/i.test(mat.name);
         if (look.tint !== undefined && !glowPart) c.color.multiply(new THREE.Color(look.tint));
+        if (look.map) c.map = look.map;
         if (look.roughness !== undefined) c.roughness = look.roughness;
         c.metalness = Math.min(c.metalness, 0.2);
         c.envMapIntensity = 0.6;

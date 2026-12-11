@@ -6,7 +6,7 @@ import type { Species } from '../data/enemies';
 import type { RunState } from '../systems/state';
 import type { ZoneDef } from '../data/zones';
 import type { Collider } from '../world/openworld';
-import { ground, CRATER } from '../world/terrain';
+import { ground, CRATER, caveRoof } from '../world/terrain';
 import type { Clock } from '../core/clock';
 import type { Bus } from '../core/bus';
 import { PLAYER_AT, type Fx } from './fx';
@@ -166,6 +166,9 @@ export class Player {
         this.jumps = 0;
       } else if (this.h > g + 4) this.onGround = false;
     }
+    // The cave roof caps flight and jumps.
+    const roof = caveRoof(this.x, this.y) - this.height - 8;
+    if (this.h > roof) { this.h = Math.max(g, roof); if (this.vh > 0) this.vh = 0; }
     // Facing / body.
     const speedK = moving ? Math.min(1.4, run) : 0;
     this.speed01 += (speedK - this.speed01) * Math.min(1, dt * 0.012);

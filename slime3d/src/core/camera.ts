@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Renderer } from '../render/renderer';
-import { ground } from '../world/terrain';
+import { ground, caveRoof } from '../world/terrain';
 
 /**
  * Third-person spring-arm camera with mouse look, and a first-person mode (V).
@@ -60,13 +60,14 @@ export class CameraRig {
       const x = tx - this.fwd.x * d;
       const y = ty - this.fwd.y * d;
       const z = tz - this.fwd.z * d;
-      if (y < ground(x, z) + 6) { want = Math.max(12, (dist * (i - 1)) / 6); break; }
+      if (y < ground(x, z) + 6 || y > caveRoof(x, z) - 14) { want = Math.max(12, (dist * (i - 1)) / 6); break; }
     }
     const k = snap ? 1 : 1 - Math.exp(-realMs * (want < this.dist ? 0.03 : 0.006));
     this.dist += (want - this.dist) * k;
     this.pos.set(tx - this.fwd.x * this.dist, ty - this.fwd.y * this.dist, tz - this.fwd.z * this.dist);
     const gy = ground(this.pos.x, this.pos.z) + 5;
     if (this.pos.y < gy) this.pos.y = gy;
+    this.pos.y = Math.min(this.pos.y, caveRoof(this.pos.x, this.pos.z) - 14);
     c.position.copy(this.pos);
     c.lookAt(this.look.set(tx, ty, tz));
     this.r.shake(realMs);

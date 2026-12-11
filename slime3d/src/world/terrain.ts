@@ -107,6 +107,26 @@ export function ground(x: number, z: number): number {
   return c + (b - c) * (1 - fx) + (d - c) * (1 - fz);
 }
 
+/** Margin the cave roof extends past the crater floor into its walls. */
+const ROOF_PAD = 110;
+
+/**
+ * Height of the Sealed Cave's rock roof above (x, z), or Infinity outside the cave.
+ * Domed: higher in the middle, lumpy, sealed into the crater walls at the edges.
+ */
+export function caveRoof(x: number, z: number): number {
+  if (x < CRATER.x - ROOF_PAD || x > CRATER.x + CRATER.w + ROOF_PAD || z < CRATER.y - ROOF_PAD || z > CRATER.y + CRATER.h + ROOF_PAD) return Infinity;
+  const u = Math.min(1, Math.max(0, (x - CRATER.x) / CRATER.w));
+  const v = Math.min(1, Math.max(0, (z - CRATER.y) / CRATER.h));
+  const dome = Math.sin(Math.PI * u) * Math.sin(Math.PI * v);
+  return 215 + 95 * dome + (fbm(x * 0.006 + 11, z * 0.006 + 4, 3) - 0.5) * 70;
+}
+
+/** 0 outside, 1 deep inside the cave (blends lighting at the mouth). */
+export function caveDepth(x: number, z: number): number {
+  return 1 - smooth(0, 160, rectDist(x, z, CRATER));
+}
+
 /** The analytic heightfield the mesh is sampled from. */
 function rawGround(x: number, z: number): number {
   const dc = rectDist(x, z, CRATER);

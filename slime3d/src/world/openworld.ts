@@ -3,7 +3,7 @@ import { Sky } from 'three/examples/jsm/objects/Sky.js';
 import { buildCaveLayout, buildForestLayout, mulberry32, type LayoutItem } from '../data/layout';
 import { toon, glow, GEO } from '../render/materials';
 import {
-  ground, gridHeight, GRID, slope, fbm, WORLD_SIZE, CRATER, GATE, VILLAGE_C, HIGHLANDS, FOREST, LAKE, WATER_Y,
+  ground, gridHeight, GRID, caveRoof, caveDepth, slope, fbm, WORLD_SIZE, CRATER, GATE, VILLAGE_C, HIGHLANDS, FOREST, LAKE, WATER_Y,
 } from './terrain';
 
 /** Solid circle in sim space; `top` = world height of its top, so you can fly over it. */
@@ -88,6 +88,10 @@ export class OpenWorld {
   private gate: { mesh: THREE.Mesh; col: Collider }[] = [];
   private water: THREE.Mesh;
   dusk = 0;
+  /** The slime's own glow, lighting the dark cave around it. */
+  private glowLight = new THREE.PointLight(0x7cc4ff, 0, 650, 1);
+  private caveK = -1;
+  private base = { sunI: 1, hemiI: 1, envI: 0.14, sky: new THREE.Color(), gnd: new THREE.Color(), fog: new THREE.Color() };
   private c1 = new THREE.Color();
   private c2 = new THREE.Color();
 
@@ -110,7 +114,10 @@ export class OpenWorld {
     this.regions(b, rng);
     this.wilds(b, rng, quality === 'high' ? 1 : 0.55);
     this.buildGate(b);
+    this.cave(b, rng);
     b.build(this.group);
+    this.glowLight.position.set(0, -9999, 0);
+    this.group.add(this.glowLight);
 
     this.hemi.position.set(0, 1, 0);
     this.sun.castShadow = quality === 'high';
@@ -347,6 +354,61 @@ export class OpenWorld {
     return out;
   }
 
+  // ---------- the Sealed Cave ----------
+  /** Rock roof over the crater (follows terrain.caveRoof), stalactites and faint light shafts. */
+  private cave(b: Batch, rng: () => number): void {
+    const PAD = 110;
+    const w = CRATER.w + PAD * 2;
+    const h = CRATER.h + PAD * 2;
+    const geo = new THREE.PlaneGeometry(w, h, 96, 64).rotateX(Math.PI / 2)
+      .translate(CRATER.x + CRATER.w / 2, 0, CRATER.y + CRATER.h / 2);
+    const pos = geo.attributes.position;
+    for (let i = 0; i < pos.count; i++) pos.setY(i, Math.min(420, caveRoof(pos.getX(i), pos.getZ(i))));
+    geo.computeVertexNormals();
+    const rock = new THREE.MeshStandardMaterial({ color: 0x3b3742, roughness: 0.95, flatShading: true, side: THREE.DoubleSide });
+    const roof = new THREE.Mesh(geo, rock);
+    roof.castShadow = true;
+    roof.receiveShadow = true;
+    this.group.add(roof);
+    // Stalactites hanging from the roof.
+    const cone = new THREE.ConeGeometry(1, 1, 7).rotateX(Math.PI).translate(0, -0.5, 0);
+    const stoneMat = toon(0xffffff, 0, 1, 0.9);
+    for (let i = 0; i < 320; i++) {
+      const x = CRATER.x + rng() * CRATER.w;
+      const z = CRATER.y + rng() * CRATER.h;
+      const top = caveRoof(x, z) + 6;
+      const len = 25 + rng() ** 2 * 120;
+      const r = 5 + rng() * 12 + len * 0.06;
+      b.add('stalactite', cone, stoneMat, x, top, z, r, len, r, rng() * 6, rng() < 0.5 ? 0x4a4552 : 0x3a3644, true);
+    }
+    // Pale light shafts through cracks in the roof.
+    const shaftMat = new THREE.MeshBasicMaterial({ color: 0x9cc4ff, transparent: true, opacity: 0.055, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false });
+    for (let i = 0; i < 6; i++) {
+      const x = CRATER.x + 150 + rng() * (CRATER.w - 300);
+      const z = CRATER.y + 120 + rng() * (CRATER.h - 240);
+      const top = caveRoof(x, z);
+      const r = 22 + rng() * 30;
+      const shaft = new THREE.Mesh(new THREE.CylinderGeometry(r * 0.6, r * 1.6, top, 20, 1, true), shaftMat);
+      shaft.position.set(x, top / 2, z);
+      shaft.rotation.z = (rng() - 0.5) * 0.25;
+      this.group.add(shaft);
+    }
+  }
+
+  /** Inside the cave: no sun, dark blue fog close in, the slime's glow as the key light. */
+  private caveBlend(k: number): void {
+    const B = this.base;
+    this.sun.intensity = B.sunI * (1 - 0.94 * k);
+    this.hemi.color.copy(B.sky).lerp(this.c1.setHex(0x34467a), k);
+    this.hemi.groundColor.copy(B.gnd).lerp(this.c1.setHex(0x0a0a16), k);
+    this.hemi.intensity = B.hemiI + (0.6 - B.hemiI) * k;
+    this.fog.color.copy(B.fog).lerp(this.c1.setHex(0x070b17), k);
+    this.fog.near = 1900 + (160 - 1900) * k;
+    this.fog.far = 5600 + (1500 - 5600) * k;
+    this.scene.environmentIntensity = B.envI + (0.025 - B.envI) * k;
+    this.glowLight.intensity = 220 * k;
+  }
+
   // ---------- light / sky ----------
   private applyLook(regenEnv: boolean): void {
     const a = LOOK.day;
@@ -378,8 +440,15 @@ export class OpenWorld {
       this.env?.dispose();
       this.env = this.pmrem.fromScene(this.envScene);
       this.scene.environment = this.env.texture;
-      this.scene.environmentIntensity = L(0.14, 0.08); // the sky PMREM holds an HDR sun disc: keep IBL subtle
+      this.base.envI = L(0.14, 0.08); // the sky PMREM holds an HDR sun disc: keep IBL subtle
     }
+    const B = this.base;
+    B.sunI = this.sun.intensity;
+    B.hemiI = this.hemi.intensity;
+    B.sky.copy(this.hemi.color);
+    B.gnd.copy(this.hemi.groundColor);
+    B.fog.copy(this.fog.color);
+    this.caveBlend(Math.max(0, this.caveK));
   }
 
   /** Sun and its shadow box follow the player; crystals pulse. */
@@ -387,6 +456,9 @@ export class OpenWorld {
     const gy = ground(px, py);
     this.sun.position.set(px + this.sunDir.x * 1500, gy + this.sunDir.y * 1500, py + this.sunDir.z * 1500);
     this.sun.target.position.set(px, gy, py);
+    const k = caveDepth(px, py);
+    if (Math.abs(k - this.caveK) > 0.003) { this.caveK = k; this.caveBlend(k); }
+    this.glowLight.position.set(px, gy + 45, py);
     this.crystalMat.color.setHex(0x6fd3ff).multiplyScalar(1.3 + 0.6 * Math.sin(timeMs * 0.002));
     (this.water.material as THREE.MeshStandardMaterial).opacity = 0.8 + 0.04 * Math.sin(timeMs * 0.001);
   }

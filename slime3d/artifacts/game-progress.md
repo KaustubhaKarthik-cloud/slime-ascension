@@ -26,6 +26,6 @@ Player **gulps** weakened monsters to **steal their skills and mana** while **co
 - HalfFloat HDR composer, bloom threshold 1.05. Trauma shake, hit-stop, 5-beat Big Gulp.
 
 ## Status
-- [x] B0 scaffold, core clock, bus, input, renderer
-- [ ] B1 world, slime, camera, HUD, Voice
-- [ ] B2 enemies · [ ] B3 gulp and skill VFX · [ ] B4 dragon and evolution · [ ] B5 forest, naming, village · [ ] B6 finale, ending tour
+- [x] B0–B6 all built and playable end to end (headless run, 0 errors), plus synth SFX and generative music
+- Next: hand-play on a team laptop (real FPS, feel, audio mix) · rewrite docs/BRIEF.md · new 3D screenshots in README
+- Known: headless SwiftShader runs at 10–25 FPS (CPU rendering; not representative). Peak ~365 draw calls in wave 3: if laptop FPS is low, merge enemy outline hulls first.

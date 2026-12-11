@@ -35,6 +35,7 @@ export class Zone {
   started = false;
   leaving = false;
   private orbit = 0;
+  private disposed = false;
 
   constructor(r: Renderer, private ui: Ui, s: RunState, private input: Input,
     private onLeave: (ending: boolean) => void, title = false) {
@@ -198,6 +199,7 @@ export class Zone {
     } else {
       r.follow(player.x, player.y, realMs);
     }
+    if (this.disposed) return; // the zone ended during this frame's clock tick
     ui.updateVoice(realMs);
     if (this.started) {
       ui.updateHud(s, this.skills, this.objectives.text, villageTier(s));
@@ -216,6 +218,7 @@ export class Zone {
   }
 
   dispose(): void {
+    this.disposed = true;
     const c = this.c;
     c.bus.clear();
     c.clock.clear();

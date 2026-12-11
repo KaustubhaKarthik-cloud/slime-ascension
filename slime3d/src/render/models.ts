@@ -74,7 +74,10 @@ const tmpV = new THREE.Vector3();
 export function tickModels(dtSec: number): void {
   if (dtSec <= 0) return;
   for (const m of live) {
-    if (!m.obj.parent) { if (m.wasLive) live.delete(m); continue; }
+    let top: THREE.Object3D = m.obj;
+    while (top.parent) top = top.parent;
+    // Off the scene (eaten, replaced, or the run ended): drop it once it has been live.
+    if (!(top as THREE.Scene).isScene) { if (m.wasLive) live.delete(m); continue; }
     m.wasLive = true;
     if (m.locomotion) {
       m.obj.getWorldPosition(tmpV);

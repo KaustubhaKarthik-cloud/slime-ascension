@@ -9,7 +9,7 @@ import type { CameraRig } from '../core/camera';
 import { STAGE_CAMERA, type Renderer } from '../render/renderer';
 import { OpenWorld } from '../world/openworld';
 import { tickModels } from '../render/models';
-import { ground, VILLAGE_C, CRATER } from '../world/terrain';
+import { ground, caveDepth, VILLAGE_C, CRATER } from '../world/terrain';
 import type { Ui } from '../ui/ui';
 import { firstTime, type RunState } from '../systems/state';
 import { Objectives } from '../systems/objectives';
@@ -48,6 +48,7 @@ export class Game {
   private cinematicMs = 0;
   /** Leaving the cave: a crane shot rises over the world above, then settles back. */
   private revealMs = 0;
+  private moteT = 0;
   private disposed = false;
 
   constructor(r: Renderer, private ui: Ui, s: RunState, private input: Input, cam: CameraRig,
@@ -302,6 +303,20 @@ export class Game {
       c.world.update(player.x, player.y, t);
       c.fx.update(realMs, dt);
       tickModels(dt / 1000);
+      // Ambient life: dust drifting in the cave light, pollen and motes outside.
+      this.moteT -= dt;
+      if (this.moteT <= 0) {
+        this.moteT = 70;
+        const fx = c.fx;
+        const a = fx.rand() * Math.PI * 2;
+        const d = 60 + fx.rand() * 340;
+        const x = player.x + Math.cos(a) * d;
+        const z = player.y + Math.sin(a) * d;
+        const cave = caveDepth(player.x, player.y) > 0.5;
+        const dusk = s.zone === 3;
+        const col = cave ? 0x9cc8ff : dusk ? 0xff9a50 : 0xfff0b0;
+        fx.emit(x, 10 + fx.rand() * 120, z, (fx.rand() - 0.5) * 12, cave ? -4 : 6, (fx.rand() - 0.5) * 12, col, 2600, cave ? 1.1 : 1.3, 1.4, 0);
+      }
       if (s.zone === 3) music.setIntensity(Math.min(1, c.enemies.list.length / 10));
     }
     if (this.disposed) return; // the run ended during this frame's clock tick

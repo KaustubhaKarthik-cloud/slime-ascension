@@ -47,6 +47,20 @@ class Batch {
   }
 }
 
+/** Grass that sways in the wind (vertex shader on the instanced blades; tips move, roots stay). */
+const WIND = { value: 0 };
+const GRASS_MAT = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1 });
+GRASS_MAT.onBeforeCompile = (sh) => {
+  sh.uniforms.uWind = WIND;
+  sh.vertexShader = 'uniform float uWind;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
+    #ifdef USE_INSTANCING
+      vec4 wp = instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0);
+      float sway = sin(uWind * 1.6 + wp.x * 0.013 + wp.z * 0.011) * 0.22 + sin(uWind * 3.3 + wp.x * 0.05) * 0.07;
+      transformed.x += sway * position.y;
+      transformed.z += sway * 0.55 * position.y;
+    #endif`);
+};
+
 // Shared refined geometries.
 const TRUNK = new THREE.CylinderGeometry(0.55, 1, 1, 8).translate(0, 0.5, 0);
 const BLOB = new THREE.IcosahedronGeometry(1, 1);
@@ -248,7 +262,7 @@ export class OpenWorld {
       if (x > CRATER.x - 10 && x < CRATER.x + CRATER.w + 10 && z > CRATER.y - 10 && z < CRATER.y + CRATER.h + 10) continue;
       const s = 6 + rng() * 10;
       const g = 0.75 + rng() * 0.5;
-      b.add('grass', BLADES, toon(0xffffff, 0, 1, 1), x, h, z, s, s * (1 + rng()), s, rng() * 6, new THREE.Color(0.16 * g, 0.36 * g, 0.1 * g).getHex(), false);
+      b.add('grass', BLADES, GRASS_MAT, x, h, z, s, s * (1 + rng()), s, rng() * 6, new THREE.Color(0.16 * g, 0.36 * g, 0.1 * g).getHex(), false);
       if (rng() < 0.08) {
         const fc = [0xf2c14e, 0xe87aa1, 0xffffff, 0xb388ff][Math.floor(rng() * 4)];
         b.add('flower', GEO.sphereLo, toon(0xffffff), x + 4, h + s * 0.9, z, 2.2, 1.6, 2.2, 0, fc, false);
@@ -339,7 +353,7 @@ export class OpenWorld {
         b.add('flower', GEO.sphereLo, toon(0xffffff), x, h + 3, y, 2.2, 1.6, 2.2, 0, 0xf2c14e, false);
         break;
       case 'tuft':
-        b.add('grass', BLADES, toon(0xffffff, 0, 1, 1), x, h, y, s * 0.5, s, s * 0.5, ry, 0x4c9146, false);
+        b.add('grass', BLADES, GRASS_MAT, x, h, y, s * 0.5, s, s * 0.5, ry, 0x4c9146, false);
         break;
       case 'rock':
       case 'boulder': {
@@ -480,6 +494,7 @@ export class OpenWorld {
 
   /** Sun and its shadow box follow the player; crystals pulse. */
   update(px: number, py: number, timeMs: number): void {
+    WIND.value = timeMs * 0.001;
     const gy = ground(px, py);
     this.sun.position.set(px + this.sunDir.x * 1500, gy + this.sunDir.y * 1500, py + this.sunDir.z * 1500);
     this.sun.target.position.set(px, gy, py);

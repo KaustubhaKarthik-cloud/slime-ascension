@@ -70,7 +70,7 @@ export const JUICE = {
   slowMoMs: 1200,          // real milliseconds
   bigHitDealt: 30,         // shake when the player deals at least this
   bigHitTaken: 18,         // shake when the player takes at least this (bosses, captain)
-  maxParticles: 100,
+  maxParticles: 260,
   respawnDelayMs: 1500,
   awakeningHoldMs: 1000,   // followers stop and face the player
 };

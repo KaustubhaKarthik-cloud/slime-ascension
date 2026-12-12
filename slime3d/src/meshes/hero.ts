@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { Poser, mixDirs, HOVER, SOAR, LANDING } from './pose';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { Model, hasModel, sourceOf, type ModelKey } from '../render/models';
 import { BAT, BAT_TIPS, type Air } from './humanoid';
@@ -82,6 +83,8 @@ export function wearOn(model: Model, key: ModelKey, map?: THREE.Texture, only?: 
   return out;
 }
 
+const LAND_MS = 800;
+
 /**
  * The Demon Lord from the team's design sheet, on a CC0 Quaternius base body (normal human
  * proportions) animated with the Universal Animation Library. Stage 3 is the awakened boy;
@@ -107,6 +110,8 @@ export class AnimeHero {
   private readonly wingBase: THREE.Vector3[] = [];
   private readonly pos = new THREE.Vector3();
   private readonly lastPos = new THREE.Vector3();
+  private readonly pos2 = new THREE.Vector3();
+  private readonly tmp = new THREE.Vector3();
   private hasPos = false;
   private speed = 0;
   private lastYaw = 0;
@@ -114,6 +119,16 @@ export class AnimeHero {
   private bank = 0;
   private spread = 0;
   private air: Air = 'ground';
+  private readonly poser: Poser;
+  private flyW = 0;
+  private soar = 0;
+  private lastY = 0;
+  private vy = 0;
+  private airMs = 0;
+  private fall = 0;
+  private flew = false;
+  /** Ms since touchdown; -1 when not landing. */
+  private landMs = -1;
   /** Standing pose: a ready, powerful stance (overridable for previews). */
   /** After a fight he holds a ready stance for a few seconds, then relaxes into a calm, upright idle. */
   private combatMs = 0;
@@ -123,6 +138,7 @@ export class AnimeHero {
     this.model = new Model('heroBody', this.height, { roughness: 0.6, plainEyes: true });
     const m = this.model;
     this.root.add(m.obj);
+    this.poser = new Poser(m.obj);
     this.inner.position.y = this.height * 0.62;
     this.root.add(this.inner);
     for (const k of (globalThis as { heroHair?: ModelKey[] }).heroHair ?? AnimeHero.hair[stage]) this.addHair(k);
@@ -237,6 +253,25 @@ export class AnimeHero {
     });
   }
 
+  /** Slam into the hero-landing crouch, hold it, rise. Walking off cuts it short. */
+  private land(dt: number, v: number): void {
+    if (this.landMs < 0) return;
+    this.landMs += dt * (v > 80 && this.landMs > 160 ? 3.5 : 1);
+    const t = this.landMs;
+    if (t >= LAND_MS) { this.landMs = -1; return; }
+    const w = t < 70 ? t / 70 : t < 420 ? 1 : 1 - THREE.MathUtils.smoothstep(t, 420, LAND_MS);
+    this.poser.apply(LANDING, w);
+    // Bent legs lift the feet: lower the body until the lowest of foot, knee and fist touches.
+    const m = this.model.obj;
+    const base = this.root.getWorldPosition(this.pos2).y;
+    let low = Infinity;
+    for (const [name, pad] of [['foot_l', 0.045], ['foot_r', 0.06], ['calf_r', 0.05], ['hand_r', 0.035]] as const) {
+      const bone = this.poser.bone(name);
+      if (bone) low = Math.min(low, bone.getWorldPosition(this.tmp).y - base - pad * this.height);
+    }
+    if (low !== Infinity) m.position.y -= low * w;
+  }
+
   update(dt: number, timeMs: number, speed01: number, air: Air): void {
     const m = this.model;
     const sec = Math.max(1e-3, dt / 1000);
@@ -246,6 +281,8 @@ export class AnimeHero {
     this.lastPos.copy(this.pos);
     this.hasPos = true;
     this.speed += (Math.min(raw, 900) - this.speed) * Math.min(1, sec * 10);
+    this.vy = THREE.MathUtils.clamp((this.pos.y - this.lastY) / sec, -2500, 2500);
+    this.lastY = this.pos.y;
     const yaw = this.root.parent ? this.root.parent.rotation.y : 0;
     let dy = yaw - this.lastYaw;
     dy = Math.atan2(Math.sin(dy), Math.cos(dy));
@@ -254,12 +291,23 @@ export class AnimeHero {
     const upm = this.height / 1.81; // world units per metre of the 1.81 m base body
     const v = this.speed;
     // Locomotion: clips play at the rate that keeps the feet planted.
-    if (air === 'fly') m.setLoop(speed01 > 0.1 ? 'fly' : 'hover', speed01 > 0.1 ? THREE.MathUtils.clamp(v / (2.6 * upm), 0.7, 1.6) : 1);
+    // Touchdown after a flight or a real fall: the hero landing.
+    if (air !== 'ground') {
+      this.airMs += dt;
+      this.fall = Math.min(this.fall, this.vy);
+      this.flew ||= air === 'fly';
+    } else {
+      if (this.air !== 'ground' && this.airMs > 300 && (this.flew || this.fall < -420)) this.landMs = 0;
+      this.airMs = 0;
+      this.fall = 0;
+      this.flew = false;
+    }
+    if (air === 'fly') m.setLoop('idle'); // the flight pose is layered on below
     else if (air === 'jump') {
       if (this.air === 'ground') m.play('jump', 2.2);
       m.setLoop('fall');
     } else {
-      if (this.air === 'jump' && v < 60) m.play('land', 2.4);
+      if (this.air === 'jump' && v < 60 && this.landMs < 0) m.play('land', 2.4);
       if (v > 290) m.setLoop('sprint', THREE.MathUtils.clamp(v / (8.25 * upm), 0.75, 1.4));
       else if (v > 95) m.setLoop('run', THREE.MathUtils.clamp(v / (5.36 * upm), 0.7, 1.4));
       else if (v > 14 && speed01 > 0.05) m.setLoop('formal', THREE.MathUtils.clamp(v / (0.97 * upm), 0.8, 2));
@@ -272,14 +320,23 @@ export class AnimeHero {
     if (this.cast > this.lastCast + 0.3) m.play('cast', 1.5);
     this.lastPunch = this.punch;
     this.lastCast = this.cast;
+    this.poser.restore();
     m.update(dt / 1000);
+    this.flyW += ((air === 'fly' ? 1 : 0) - this.flyW) * Math.min(1, sec * 8);
+    this.soar += (THREE.MathUtils.clamp((v - 70) / 190, 0, 1) - this.soar) * Math.min(1, sec * 4);
+    const soar = this.soar * this.flyW;
     // Body language: lean into speed, bank into turns, pitch into flight.
-    const fwd = air === 'fly' ? 0.12 : air === 'ground' ? Math.min(0.1, Math.max(0, v - 200) / 1500) : 0;
+    const fwd = air === 'fly' ? 0.08 + this.soar * 1.12 : air === 'ground' ? Math.min(0.1, Math.max(0, v - 200) / 1500) : 0;
     const bank = air === 'ground' ? THREE.MathUtils.clamp(-this.turn * v * 0.00006, -0.14, 0.14) : THREE.MathUtils.clamp(-this.turn * 0.12, -0.35, 0.35);
     const k = Math.min(1, sec * 7);
     this.lean += (fwd - this.lean) * k;
     this.bank += (bank - this.bank) * k;
     m.obj.rotation.set(this.lean, 0, this.bank);
+    // Pitch about the hips, not the feet, so flying flat does not throw the body forward.
+    const hip = this.height * 0.53 * this.flyW;
+    m.obj.position.set(0, hip * (1 - Math.cos(this.lean)) + Math.sin(this.flap * 0.5) * 1.2 * this.flyW * (1 - this.soar), -hip * Math.sin(this.lean));
+    this.poser.apply(mixDirs(HOVER, SOAR, this.soar), this.flyW);
+    this.land(dt, v);
     // Wings: folded back on the ground (never hiding the body), spread and beating in the air.
     const spreadT = air === 'ground' ? 0 : 1;
     this.spread += (spreadT - this.spread) * Math.min(1, sec * 4);
@@ -294,7 +351,7 @@ export class AnimeHero {
       w.parent!.scale.copy(this.wingBase[i]).multiplyScalar(sc);
     }
     // Coat tails trail behind with speed and sway with the stride.
-    for (const t of this.coatTails) t.rotation.x = -Math.min(0.5, v * 0.001 + (air === 'fly' ? 0.4 : air === 'jump' ? 0.2 : 0)) + Math.sin(timeMs * 0.004) * 0.02;
+    for (const t of this.coatTails) t.rotation.x = -Math.min(0.5, v * 0.001 + (air === 'fly' ? 0.4 : air === 'jump' ? 0.2 : 0)) * (1 - soar * 0.75) + Math.sin(timeMs * 0.004) * 0.02;
     this.root.scale.set(1, this.form, 1);
   }
 

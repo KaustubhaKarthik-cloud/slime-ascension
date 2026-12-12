@@ -6,7 +6,7 @@ import type { Species } from '../data/enemies';
 import type { RunState } from '../systems/state';
 import type { ZoneDef } from '../data/zones';
 import type { Collider } from '../world/openworld';
-import { ground, caveRoof, aboveCave, inCrater } from '../world/terrain';
+import { ground, caveRoof, roofTop, aboveCave, inCrater } from '../world/terrain';
 import type { Clock } from '../core/clock';
 import type { Bus } from '../core/bus';
 import { PLAYER_AT, type Fx } from './fx';
@@ -35,6 +35,8 @@ export class Player {
   /** Same object the mana orbs home into: {x, z, y} in world terms. */
   readonly pos = { x: 0, z: 0, y: 0 };
   facing = 0;
+  /** While an attack plays, walking does not turn the body away from what it is hitting. */
+  aimMs = 0;
   lockedMs = 0;
   frozen = false;
   dead = false;
@@ -117,6 +119,7 @@ export class Player {
    */
   update(dt: number, mx: number, my: number, yaw: number, up: boolean, down: boolean, sprint: boolean, timeMs: number): void {
     if (this.lockedMs > 0) this.lockedMs -= dt;
+    if (this.aimMs > 0) this.aimMs -= dt;
     const vis = !this.dead && !this.hidden;
     if (this.invulnMs > 0) {
       this.invulnMs -= dt;
@@ -132,7 +135,7 @@ export class Player {
       const len = Math.hypot(dx, dy);
       dx /= len;
       dy /= len;
-      this.facing = Math.atan2(dy, dx);
+      if (this.aimMs <= 0) this.facing = Math.atan2(dy, dx);
       run = sprint ? MOVE.sprint : 1;
       const st = this.speed() * run * s;
       this.move(dx * st, dy * st);
@@ -141,18 +144,25 @@ export class Player {
         if (this.stepMs <= 0) { this.stepMs = this.s.stage >= 3 ? 340 : 280; sfx.squish(); }
       }
     }
-    // Vertical: flight or gravity. Over the crater, the Sealed Cave's roof is solid ground
-    // from above (you flew onto it) and a ceiling from below (you are inside).
+    // Vertical: flight or gravity. Over the crater, the mountain is solid ground from above
+    // (you flew onto it) and the cave roof under it is a ceiling from below (you are inside).
     const roofY = caveRoof(this.x, this.y);
     // Decided when you arrive over the roof, then kept (a bump in the rock never drops you
     // through); a teleport down to the cave floor resets it.
     const onRoof = this.overRoof = roofY !== Infinity && (this.overRoof ? this.h >= roofY - 60 : aboveCave(this.x, this.y, this.h));
-    const g = onRoof ? Math.max(ground(this.x, this.y), roofY) : ground(this.x, this.y);
+    const g = onRoof ? Math.max(ground(this.x, this.y), roofTop(this.x, this.y)) : ground(this.x, this.y);
     if (this.flying && !this.dead) {
       const target = this.canAct ? (up ? MOVE.flyVertical : 0) - (down ? MOVE.flyVertical : 0) : 0;
       this.vh += (target - this.vh) * Math.min(1, dt * 0.008);
       this.h = Math.min(g + 1600, this.h + this.vh * s);
-      if (this.h <= g + 1 && down) { this.flying = false; this.onGround = true; this.vh = 0; }
+      if (this.h <= g + 1 && down) {
+        this.flying = false;
+        this.onGround = true;
+        this.vh = 0;
+        this.fx.burst(this.x, this.y, 0xd8e8ff, 16, 170, 450, 3, 2, 1.1, 0.2);
+        this.fx.ring(this.x, this.y, 0xcfe0ff, 80, 420, 1.8);
+        this.fx.shake(0.25);
+      }
       if (this.h < g) this.h = g;
     } else {
       this.flying = false;

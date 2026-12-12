@@ -77,14 +77,14 @@ Each big thing in the game grows from a small one, and you play that growth inst
   |---|---|
   | Water Blade | Cave frog |
   | Chain Snare | Cave imp |
-  | Fire Breath | Flame imp |
+  | Fire Breath | Flame wolf |
   | Lightning Strike | Storm wisp |
 
 - **Followers:** each named creature follows you and fights. Every name grows the village.
 - **Death:** there is no game over. You reform at the village and lose 10% of your mana.
 - **Chapters:**
   1. **The Sealed Cave:** eat three items, steal Water Blade, wake the Old Dragon.
-  2. **The World Above:** gulp the imp chieftain, name goblins, found the village, take the highlands' storm power, reach the Seed form.
+  2. **The World Above:** gulp the flame wolf alpha, name goblins, found the village, take the highlands' storm power, reach the Seed form.
   3. **Demon Lord at Dusk:** the human army marches on your village under a blood-red sky. Survive, awaken, and Big Gulp the final wave.
 
 ## Development
@@ -125,12 +125,12 @@ All third-party assets are CC0 (public domain). We credit them anyway, here and 
 
 | Asset | Author | Used for | Licence |
 |---|---|---|---|
-| Ultimate Monsters | Quaternius (quaternius.com) | Cave frog, storm wisp, Old Dragon (fallback models for the rest) | CC0 |
+| Ultimate Monsters | Quaternius (quaternius.com) | Storm wisp, Old Dragon (fallback models for the rest); the cave frog and flame wolves are built in our own code | CC0 |
 | Ultimate Stylized Nature | Quaternius | Forest trees, dead trees, bushes | CC0 |
 | Universal Base Characters (free) | Quaternius | Demon Lord body, hair (restyled: light-blue hair, cyan eyes, jelly arm) | CC0 |
 | Universal Animation Library (free) | Quaternius | Demon Lord animations (idle, jog, sprint, punches, spell, jump, flight) | CC0 |
 | Modular Character Outfits – Fantasy (free) | Quaternius | Demon Lord outfit (Ranger parts, recoloured black and gold); soldier, captain and ogre gear (recoloured) | CC0 |
-| Bestiary – Dungeon Monsters Kit (free) | Quaternius | Imp (cave imp, flame imp, pack leader, soldiers' mace) and Puglin (goblins) | Quaternius Asset License (QAL) v1.0: free in games, no credit required; not redistributable as standalone assets |
+| Bestiary – Dungeon Monsters Kit (free) | Quaternius | Imp (cave imp, soldiers' mace) and Puglin (goblins) | Quaternius Asset License (QAL) v1.0: free in games, no credit required; not redistributable as standalone assets |
 | Characters – Fantasy Races Kit (free) | Quaternius | Orc (the ogre) | Quaternius Asset License (QAL) v1.0: free in games, no credit required; not redistributable as standalone assets |
 | KayKit Adventurers 2.0 (free) | Kay Lousberg (kaylousberg.itch.io) | Fallback Demon Lord body, shared character animations | CC0 |
 | KayKit Skeletons 1.1 (free) | Kay Lousberg | Soldiers and captain | CC0 |

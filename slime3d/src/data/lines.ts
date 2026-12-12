@@ -26,7 +26,7 @@ export const LINES = {
     "Light, green and open: the forest brings new monsters.",
     // 2. First goblin seen
     "Press Q near a goblin to name it for 50 mana and gain a follower.",
-    // 3. First flame imp seen
+    // 3. First flame wolf seen
     "Fast and burning: weaken it with four Water Blades, then gulp it.",
     // 4. Entering the highlands corner
     "The air is different here; a storm wisp hunts above.",
@@ -78,7 +78,7 @@ export const LINES = {
   // ---------------------------------------------------------------- Death advice
   death_spider: ["The cave imp swings hard; do not stand still, keep moving."],
   death_lizard: ["Never fight a frog at full health; weaken it first."],
-  death_wolf: ["Flame imps are fast; use Chain Snare before they reach you."],
+  death_wolf: ["Flame wolves are fast; use Chain Snare before they reach you."],
   death_leader: ["Do not trade hits with a boss; use Lightning Strike or Fire Breath."],
   death_eagle: ["The storm wisp is the fastest here; hit it from range."],
   death_soldier: ["Soldiers die normally and cannot be gulped; kill them outright."],

@@ -4,7 +4,7 @@
  * corridor out of it, a flat village clearing, a raised highland plateau, a lake, and a
  * mountain rim at the world edge.
  */
-export const WORLD_SIZE = 6000;
+export const WORLD_SIZE = 7500;
 
 /** Sealed Cave crater floor (zone 1 bounds, translated, widened east for the dragon). */
 export const CRATER = { x: 740, y: 4440, w: 1460, h: 920 };
@@ -69,7 +69,7 @@ function segDist(x: number, z: number, ax: number, az: number, bx: number, bz: n
 }
 
 /** Grid resolution of the visible terrain mesh. */
-export const GRID = 240;
+export const GRID = 300; // 25 units per cell
 const CELL = WORLD_SIZE / GRID;
 let H: Float32Array | null = null;
 
@@ -108,7 +108,25 @@ export function ground(x: number, z: number): number {
 }
 
 /** Margin the cave roof extends past the crater floor into its walls. */
-const ROOF_PAD = 110;
+export const ROOF_PAD = 110;
+
+/**
+ * The mountain the Sealed Cave sits under: extra height above the crater rim, peaking over the
+ * cave's middle and fading to nothing before the village and forest.
+ */
+export function mountain(x: number, z: number): number {
+  const r = Math.hypot((x - (CRATER.x + CRATER.w / 2)) / 1300, (z - (CRATER.y + CRATER.h / 2)) / 1040);
+  if (r >= 1) return 0;
+  const ridge = 1 - Math.abs(fbm(x * 0.0028 + 2, z * 0.0028 + 31, 3) * 2 - 1);
+  const rough = fbm(x * 0.006 + 5, z * 0.006 + 9, 4) - 0.5;
+  return 720 * (1 - r) ** 1.3 * (0.5 + 0.55 * ridge + rough * 0.6);
+}
+
+/** The mountain's surface over the cave (what you stand on from above). Infinity outside the cave. */
+export function roofTop(x: number, z: number): number {
+  const r = caveRoof(x, z);
+  return r === Infinity ? Infinity : Math.max(300, r + 8) + mountain(x, z);
+}
 
 /**
  * Height of the Sealed Cave's rock roof above (x, z), or Infinity outside the cave.
@@ -166,7 +184,7 @@ function rawGround(x: number, z: number): number {
   // Crater: sheer inner wall, then a massif that fades into the hills.
   const wallIn = smooth(0, 60, dc);
   const cliff = 300 * (1 - smooth(200, 560, dc));
-  h = Math.max(h, cliff) * wallIn;
+  h = Math.max(h, cliff + mountain(x, z)) * wallIn;
   // Corridor ramp out through the north wall (blocked by the gate until it opens).
   const s = segDist(x, z, GATE.x, GATE.y, CORRIDOR_END.x, CORRIDOR_END.y);
   const cm = 1 - smooth(45, 110, s.d);

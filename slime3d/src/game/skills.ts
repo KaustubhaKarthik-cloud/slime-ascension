@@ -19,6 +19,9 @@ interface Projectile {
 }
 
 const TAU = Math.PI * 2;
+/** Soft lock: how far off the crosshair an enemy may be, and how near one counts from any side. */
+const AIM_CONE = 0.75;
+const MELEE_SNAP = 70;
 function angleDiff(a: number, b: number): number {
   let d = (a - b) % TAU;
   if (d > Math.PI) d -= TAU;
@@ -34,16 +37,35 @@ export class Skills {
   readonly vfx: Vfx;
   private shots: Projectile[] = [];
   private combo = 2;
+  private aimed: Enemy | null = null;
 
   constructor(private c: Ctx) {
     this.vfx = new Vfx(c.fx);
     c.root.add(this.vfx.group);
   }
 
-  /** Turn to face the crosshair (camera forward) before any attack. */
-  private faceAim(): void {
-    const { player, cam } = this.c;
-    player.facing = Math.atan2(-Math.cos(cam.yaw), -Math.sin(cam.yaw));
+  /**
+   * Turn to the enemy being attacked: the one closest to the crosshair direction, or one right
+   * beside you; with nobody around, straight ahead where the camera looks.
+   */
+  private faceAim(range: number): void {
+    const { player, cam, enemies } = this.c;
+    const fwd = Math.atan2(-Math.cos(cam.yaw), -Math.sin(cam.yaw));
+    let best: Enemy | null = null;
+    let bs = Infinity;
+    for (const e of enemies.list) {
+      if (!e.active || e.captured || e.dying > 0) continue;
+      const d = Math.hypot(e.x - player.x, e.y - player.y) - e.def.radius - player.radius;
+      if (d > range || Math.abs(e.h - player.h) > 90 + e.rig.height) continue;
+      const off = angleDiff(Math.atan2(e.y - player.y, e.x - player.x), fwd);
+      const close = d < MELEE_SNAP; // beside or even behind you: still the one you mean
+      if (!close && off > AIM_CONE) continue;
+      const score = off * (close ? 0.35 : 1) + Math.max(0, d) / Math.max(1, range);
+      if (score < bs) { bs = score; best = e; }
+    }
+    player.facing = best ? Math.atan2(best.y - player.y, best.x - player.x) : fwd;
+    this.aimed = best;
+    player.aimMs = 380;
     player.root.rotation.y = Math.atan2(Math.cos(player.facing), Math.sin(player.facing));
   }
 
@@ -53,12 +75,24 @@ export class Skills {
     if (player.canAct && s.hasBigGulp && this.cooldowns.bigGulp <= 0) this.bigGulp();
   }
 
+  /** How far the selected skill can lock on. */
+  private reach(id: SkillId): number {
+    switch (id) {
+      case 'waterBlade': return SKILLS.waterBlade.range * 1.4;
+      case 'stickyThread': return SKILLS.stickyThread.range;
+      case 'fireBreath': return SKILLS.fireBreath.range;
+      default: return SKILLS.lightningStrike.range * 1.3;
+    }
+  }
+
   cast(): void {
     const { s, player, ui } = this.c;
     if (!player.canAct) return;
-    this.faceAim();
     const id = SKILL_SLOTS[s.selected];
-    if (s.skills.includes(id) && this.cooldowns[id] <= 0) {
+    const ready = s.skills.includes(id) && this.cooldowns[id] <= 0;
+    this.faceAim(ready ? this.reach(id) : SKILLS.bodyBump.range + 60);
+    if (ready) {
+      if (id === 'fireBreath') player.aimMs = 560; // the flames keep pouring: keep facing them
       this.cooldowns[id] = SKILLS[id].cooldownMs;
       if (firstTime(s, `use_${id}`)) ui.say(`skill_${id}`, 1);
       if (id === 'waterBlade') this.waterBlade();
@@ -112,7 +146,11 @@ export class Skills {
     const mesh = this.vfx.blade(ang);
     // On the ground the blade skims the terrain; in the air it follows the camera pitch.
     const follow = player.onGround;
-    const pitch = follow ? 0 : this.c.cam.pitch - 0.12;
+    // In the air, aim straight at the locked enemy; otherwise along the camera.
+    const t = this.aimed;
+    const pitch = follow ? 0 : t
+      ? Math.atan2(player.h + player.height * 0.55 - (t.h + t.rig.height * 0.5), Math.max(1, Math.hypot(t.x - player.x, t.y - player.y)))
+      : this.c.cam.pitch - 0.12;
     const cp = Math.cos(pitch);
     this.shots.push({ x: player.x, y: player.y, h: player.h + player.height * 0.55,
       vx: Math.cos(ang) * w.speed * cp, vy: Math.sin(ang) * w.speed * cp, vh: -Math.sin(pitch) * w.speed,
@@ -150,7 +188,7 @@ export class Skills {
   private lightning(): void {
     const { player, enemies, fx } = this.c;
     const l = SKILLS.lightningStrike;
-    const e = this.aimTarget(l.range * 1.3) ?? enemies.nearest(player.x, player.y, l.range);
+    const e = this.aimed ?? enemies.nearest(player.x, player.y, l.range);
     if (!e) return void sfx.cast();
     if (player.body) player.body.cast = 1; // the cooldown is still spent, like any miss
     sfx.lightning();
@@ -159,21 +197,6 @@ export class Skills {
     fx.shake(0.45);
     fx.hitStop(60);
     enemies.damage(e, l.damage);
-  }
-
-  /** The mob closest to the crosshair direction, in range. */
-  private aimTarget(range: number): Enemy | null {
-    const { player, enemies } = this.c;
-    let best: Enemy | null = null;
-    let bs = 0.6;
-    for (const e of enemies.list) {
-      if (!e.active || e.captured || e.dying > 0) continue;
-      const d = Math.hypot(e.x - player.x, e.y - player.y);
-      if (d > range) continue;
-      const score = angleDiff(Math.atan2(e.y - player.y, e.x - player.x), player.facing) + d / range * 0.2;
-      if (score < bs) { bs = score; best = e; }
-    }
-    return best;
   }
 
   /** Finale ultimate: swallows everything near the screen. */

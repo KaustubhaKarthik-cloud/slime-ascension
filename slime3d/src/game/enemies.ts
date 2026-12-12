@@ -269,6 +269,7 @@ export class Enemies {
       if (d < contact && e.cooldown <= 0) {
         e.windup = ENEMY_AI.windupMs;
         e.rig.model?.play('attack', 1.5);
+        e.rig.act?.('attack');
         sfx.windup();
         e.vx = 0;
         e.vy = 0;

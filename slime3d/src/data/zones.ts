@@ -119,7 +119,7 @@ export const ZONES: Record<1 | 2 | 3, ZoneDef> = {
       { kind: 'ogre', x: 1160, y: 440 },
     ],
     objectives: [
-      { text: 'Beat and gulp the imp chieftain (NW)', stat: 'leader', target: 1 },
+      { text: 'Beat and gulp the flame wolf alpha (NW)', stat: 'leader', target: 1 },
       { text: 'Name 3 goblins to found the village (Q)', stat: 'goblins', target: 3 },
       { text: 'Gulp the storm wisp in the highlands (NE)', stat: 'eagle', target: 1 },
       { text: 'Name the ogre (Q, 200 mana)', stat: 'ogre', target: 1 },

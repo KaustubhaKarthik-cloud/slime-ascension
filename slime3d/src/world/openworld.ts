@@ -4,7 +4,7 @@ import { buildCaveLayout, buildForestLayout, mulberry32, type LayoutItem } from 
 import { toon, glow, GEO } from '../render/materials';
 import { modelParts, type ModelKey } from '../render/models';
 import {
-  ground, gridHeight, GRID, caveRoof, caveDepthAt, slope, fbm, WORLD_SIZE, CRATER, GATE, VILLAGE_C, HIGHLANDS, FOREST, LAKE, WATER_Y,
+  ground, gridHeight, GRID, caveRoof, roofTop, mountain, ROOF_PAD, caveDepthAt, slope, fbm, WORLD_SIZE, CRATER, GATE, VILLAGE_C, HIGHLANDS, FOREST, LAKE, WATER_Y,
 } from './terrain';
 
 /** Solid circle in sim space; `top` = world height of its top, so you can fly over it. */
@@ -128,6 +128,7 @@ export class OpenWorld {
     const rng = mulberry32(2026);
     this.regions(b, rng);
     this.wilds(b, rng, quality === 'high' ? 1 : 0.55);
+    this.group.add(this.peak(b, rng));
     this.buildGate(b);
     this.cave(b, rng);
     b.build(this.group);
@@ -153,11 +154,7 @@ export class OpenWorld {
     const pos = geo.attributes.position as THREE.BufferAttribute;
     const col = new Float32Array(pos.count * 3);
     const c = new THREE.Color();
-    const grass = new THREE.Color(0x4f8a3a);
-    const grass2 = new THREE.Color(0x7aa24a);
     const dirt = new THREE.Color(0x8a6a48);
-    const rock = new THREE.Color(0x7d7a78);
-    const snow = new THREE.Color(0xe8eef5);
     const cave = new THREE.Color(0x4a5368);
     const orange = new THREE.Color(0xb5763f);
     const sand = new THREE.Color(0xcdb98a);
@@ -168,17 +165,16 @@ export class OpenWorld {
       pos.setY(i, h);
       const sl = slope(x, z);
       const n = fbm(x * 0.01, z * 0.01, 2);
-      c.copy(grass).lerp(grass2, n);
+      c.copy(GRASS).lerp(GRASS2, n);
       const inCrater = x > CRATER.x - 20 && x < CRATER.x + CRATER.w + 20 && z > CRATER.y - 20 && z < CRATER.y + CRATER.h + 20;
-      if (inCrater) c.copy(cave).lerp(rock, n * 0.4);
+      if (inCrater) c.copy(cave).lerp(ROCKY, n * 0.4);
       const hl = x > HIGHLANDS.x && z < HIGHLANDS.y + HIGHLANDS.h && x < HIGHLANDS.x + HIGHLANDS.w + 200;
       if (hl && !inCrater) c.lerp(orange, 0.8);
       const dv = Math.hypot(x - VILLAGE_C.x, z - VILLAGE_C.y);
       if (dv < 360) c.lerp(dirt, 0.75 * (1 - Math.max(0, dv - 250) / 110));
       const dl = Math.hypot(x - LAKE.x, z - LAKE.y);
       if (dl < 720 && h < 12) c.lerp(sand, 0.8);
-      if (sl > 0.65) c.lerp(rock, Math.min(1, (sl - 0.65) * 2.5));
-      if (h > 520) c.lerp(snow, Math.min(1, (h - 520) / 160));
+      alpine(c, sl, h);
       col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
     }
     geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
@@ -198,18 +194,6 @@ export class OpenWorld {
       if (Math.hypot(w.x - VILLAGE_C.x, w.y - VILLAGE_C.y) < 380) continue;
       this.decor(b, w, rng);
     }
-    // Cliff boulders crowning the crater rim.
-    const per = 2 * (CRATER.w + CRATER.h);
-    for (let d = 0; d < per; d += 70) {
-      let x: number; let z: number;
-      if (d < CRATER.w) { x = CRATER.x + d; z = CRATER.y - 70; }
-      else if (d < CRATER.w + CRATER.h) { x = CRATER.x + CRATER.w + 70; z = CRATER.y + d - CRATER.w; }
-      else if (d < 2 * CRATER.w + CRATER.h) { x = CRATER.x + CRATER.w - (d - CRATER.w - CRATER.h); z = CRATER.y + CRATER.h + 70; }
-      else { x = CRATER.x - 70; z = CRATER.y + CRATER.h - (d - 2 * CRATER.w - CRATER.h); }
-      if (Math.abs(x - GATE.x) < 150 && z < CRATER.y) continue;
-      const s = 50 + rng() * 60;
-      b.add('cliff', ROCK, toon(0xffffff, 0, 1, 0.95), x, ground(x, z) + s * 0.4, z, s, s * (1.2 + rng()), s, rng() * 6, rng() < 0.5 ? 0x6e6a68 : 0x85807a);
-    }
   }
 
   /** Procedural wilds: forests by noise, pines on the heights, rocks, grass, flowers. */
@@ -221,6 +205,7 @@ export class OpenWorld {
       if (Math.abs(x - 1745) < 110 && z > 3700 && z < 4500) return true; // corridor
       return x > FOREST.x - 40 && x < FOREST.x + FOREST.w + 40 && z > FOREST.y - 40 && z < FOREST.y + FOREST.h + 40;
     };
+    density *= (WORLD_SIZE / 6000) ** 2; // the same spread over a bigger island
     const trees = Math.floor(1100 * density);
     for (let i = 0; i < trees * 3 && this.colliders.length < trees + 400; i++) {
       const x = 200 + rng() * (WORLD_SIZE - 400);
@@ -395,6 +380,90 @@ export class OpenWorld {
     return out;
   }
 
+  /** The mountain top over the cave: meets the terrain's slopes at its edge, pines and snow above. */
+  private peak(b: Batch, rng: () => number): THREE.Mesh {
+    const pad = ROOF_PAD - 1;
+    const x0 = CRATER.x - pad;
+    const z0 = CRATER.y - pad;
+    const w = CRATER.w + pad * 2;
+    const d = CRATER.h + pad * 2;
+    const NX = 120;
+    const NZ = 80;
+    const geo = new THREE.PlaneGeometry(w, d, NX, NZ).rotateX(-Math.PI / 2).translate(x0 + w / 2, 0, z0 + d / 2);
+    const pos = geo.attributes.position as THREE.BufferAttribute;
+    for (let i = 0; i < pos.count; i++) pos.setY(i, roofTop(pos.getX(i), pos.getZ(i)));
+    geo.computeVertexNormals();
+    const nor = geo.attributes.normal as THREE.BufferAttribute;
+    const col = new Float32Array(pos.count * 3);
+    const c = new THREE.Color();
+    for (let i = 0; i < pos.count; i++) {
+      const x = pos.getX(i);
+      const z = pos.getZ(i);
+      const h = pos.getY(i);
+      const n = fbm(x * 0.01, z * 0.01, 2);
+      c.copy(GRASS).lerp(GRASS2, n);
+      const ny = Math.max(0.05, nor.getY(i));
+      const sl = Math.sqrt(1 - ny * ny) / ny;
+      c.lerp(ROCKY, Math.min(1, Math.max(0, (h - 430) / 200))); // bare stone above the tree line
+      alpine(c, sl, h);
+      col[i * 3] = c.r; col[i * 3 + 1] = c.g; col[i * 3 + 2] = c.b;
+    }
+    geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95, map: grainTexture(), flatShading: true });
+    const m = new THREE.Mesh(geo, mat);
+    m.castShadow = true;
+    m.receiveShadow = true;
+
+    // Where the terrain is cut away underneath (the gate's canyon), close the mountain's face.
+    const face: number[] = [];
+    const edge = (ax: number, az: number, bx: number, bz: number): void => {
+      const low = (x: number, z: number): number => Math.min(roofTop(x, z), Math.max(ground(x, z), caveRoof(x, z)));
+      const ta = roofTop(ax, az);
+      const tb = roofTop(bx, bz);
+      const la = low(ax, az);
+      const lb = low(bx, bz);
+      if (ta - la < 2 && tb - lb < 2) return;
+      face.push(ax, ta, az, ax, la, az, bx, tb, bz, bx, tb, bz, ax, la, az, bx, lb, bz);
+    };
+    for (let i = 0; i < NX; i++) {
+      const a = x0 + (w * i) / NX;
+      const bb = x0 + (w * (i + 1)) / NX;
+      edge(a, z0, bb, z0);
+      edge(a, z0 + d, bb, z0 + d);
+    }
+    for (let i = 0; i < NZ; i++) {
+      const a = z0 + (d * i) / NZ;
+      const bb = z0 + (d * (i + 1)) / NZ;
+      edge(x0, a, x0, bb);
+      edge(x0 + w, a, x0 + w, bb);
+    }
+    const fg = new THREE.BufferGeometry();
+    fg.setAttribute('position', new THREE.Float32BufferAttribute(face, 3));
+    fg.computeVertexNormals();
+    const stone = new THREE.Mesh(fg, new THREE.MeshStandardMaterial({ color: 0x6e6a68, roughness: 0.95, flatShading: true, side: THREE.DoubleSide }));
+    stone.castShadow = true;
+    m.add(stone);
+
+    // Pines on the gentle lower slopes, boulders higher up (no colliders: the cave is underneath).
+    for (let i = 0; i < 260; i++) {
+      const x = CRATER.x - 500 + rng() * (CRATER.w + 1000);
+      const z = CRATER.y - 380 + rng() * (CRATER.h + 760);
+      if (mountain(x, z) < 40 || (Math.abs(x - GATE.x) < 190 && z < CRATER.y + 40)) continue;
+      const over = x > x0 && x < x0 + w && z > z0 && z < z0 + d;
+      const h = over ? roofTop(x, z) : ground(x, z);
+      if (h < 200) continue;
+      if (h < 560 && rng() < 0.65) {
+        const before = this.colliders.length;
+        this.pine(b, x, h - 6, z, 34 + rng() * 34, rng);
+        this.colliders.length = before;
+      } else {
+        const s = 16 + rng() * 34;
+        b.add('rock', ROCK, toon(0xffffff, 0, 1, 0.92), x, h, z, s, s * (0.7 + rng() * 0.8), s * (0.8 + rng() * 0.4), rng() * 6, rng() < 0.5 ? 0x8b9096 : 0x78726c);
+      }
+    }
+    return m;
+  }
+
   // ---------- the Sealed Cave ----------
   /** Rock roof over the crater (follows terrain.caveRoof), stalactites and faint light shafts. */
   private cave(b: Batch, rng: () => number): void {
@@ -518,6 +587,17 @@ export class OpenWorld {
 
   /** Lower quality: no shadows. */
   setQuality(q: 'low' | 'high'): void { this.sun.castShadow = q === 'high'; }
+}
+
+const GRASS = new THREE.Color(0x4f8a3a);
+const GRASS2 = new THREE.Color(0x7aa24a);
+const ROCKY = new THREE.Color(0x7d7a78);
+const SNOW = new THREE.Color(0xe8eef5);
+
+/** Bare rock on the steep parts, snow up high: shared by the terrain and the mountain top. */
+function alpine(c: THREE.Color, slopeK: number, h: number): void {
+  if (slopeK > 0.65) c.lerp(ROCKY, Math.min(1, (slopeK - 0.65) * 2.5));
+  if (h > 620) c.lerp(SNOW, Math.min(1, (h - 620) / 170));
 }
 
 function grainTexture(): THREE.CanvasTexture {

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import type { Renderer } from '../render/renderer';
-import { ground, caveRoof } from '../world/terrain';
+import { ground, caveRoof, roofTop } from '../world/terrain';
 
 /** Inside the cave its roof is a ceiling the camera arm must stay under. (From above, the roof is
  * a floor: the camera is lifted over it below instead of pulled in.) */
@@ -78,7 +78,7 @@ export class CameraRig {
     if (this.pos.y < gy) this.pos.y = gy;
     const r = caveRoof(this.pos.x, this.pos.z);
     if (r !== Infinity) {
-      if (pz >= Math.min(r, caveRoof(tx, tz)) - 4) this.pos.y = Math.max(this.pos.y, r + 6);
+      if (pz >= Math.min(r, caveRoof(tx, tz)) - 4) this.pos.y = Math.max(this.pos.y, roofTop(this.pos.x, this.pos.z) + 6);
       else this.pos.y = Math.min(this.pos.y, r - 14);
     }
     c.position.copy(this.pos);

@@ -3,6 +3,7 @@ import { toon, glow, GEO, mesh, outline } from '../render/materials';
 import { ENEMY_RADII, type Species } from '../data/enemies';
 import { Model, hasModel, type ModelKey, type Look } from '../render/models';
 import { wearOn, jellyArm } from './hero';
+import { caveFrog, flameWolf } from './beasts';
 
 /** A procedural character: root = position, pivot = facing yaw (+z forward). */
 export interface Rig {
@@ -13,6 +14,8 @@ export interface Rig {
   animate(timeMs: number, moving: boolean): void;
   /** Set when the rig is an animated CC0 model (render/models.ts). */
   model?: Model;
+  /** Hand-built rigs: told when to play their strike. */
+  act?(name: 'attack'): void;
 }
 
 export const WEAK_HULL = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.BackSide });
@@ -58,69 +61,6 @@ function spider(r: number): Rig {
   R.animate = (t, moving) => {
     const sp = moving ? 0.02 : 0.004;
     legs.forEach((l, i) => { l.rotation.x = Math.sin(t * sp + i * 1.3) * 0.25; });
-  };
-  return R;
-}
-
-function lizard(r: number): Rig {
-  const R = rig(1.2 * r);
-  const p = R.pivot;
-  const body = part(p, GEO.sphere, toon(0x3e9b7a), 0, 0.45 * r, 0, 0.62 * r, 0.42 * r, 0.95 * r);
-  R.hulls.push(outline(body));
-  part(p, GEO.sphere, toon(0x7ed6a8), 0, 0.3 * r, 0.1 * r, 0.45 * r, 0.25 * r, 0.7 * r);
-  const head = part(p, GEO.sphere, toon(0x3e9b7a), 0, 0.6 * r, 0.95 * r, 0.42 * r, 0.32 * r, 0.5 * r);
-  R.hulls.push(outline(head));
-  for (const sx of [-1, 1]) part(p, GEO.sphereLo, glow(0xffe066, 1.5), sx * 0.22 * r, 0.75 * r, 1.15 * r, 0.09 * r, 0.09 * r, 0.09 * r);
-  const tail = new THREE.Group();
-  tail.position.set(0, 0.4 * r, -0.85 * r);
-  const tc = part(tail, GEO.cone, toon(0x2e7d5e), 0, 0, -0.6 * r, 0.25 * r, 1.3 * r, 0.25 * r);
-  tc.rotation.x = -Math.PI / 2;
-  p.add(tail);
-  for (const z of [-0.4, 0, 0.4]) part(p, GEO.cone, toon(0x7ed6a8), 0, 0.92 * r, z * r, 0.12 * r, 0.25 * r, 0.12 * r);
-  const legs: THREE.Mesh[] = [];
-  for (const sx of [-1, 1]) for (const z of [-0.4, 0.4]) {
-    legs.push(part(p, GEO.sphereLo, toon(0x2e7d5e), sx * 0.65 * r, 0.15 * r, z * r, 0.18 * r, 0.12 * r, 0.25 * r));
-  }
-  R.animate = (t, moving) => {
-    tail.rotation.y = Math.sin(t * (moving ? 0.014 : 0.003)) * 0.45;
-    legs.forEach((l, i) => { l.position.y = 0.15 * r + (moving ? Math.max(0, Math.sin(t * 0.02 + i * 1.6)) * 0.12 * r : 0); });
-  };
-  return R;
-}
-
-function wolf(r: number, leader: boolean): Rig {
-  const R = rig(1.6 * r);
-  const p = R.pivot;
-  const fur = leader ? 0x4a4a52 : 0x6b6b70;
-  const dark = leader ? 0x232327 : 0x3a3a3f;
-  const flame = leader ? 0xd62828 : 0xff7a29;
-  const body = part(p, GEO.sphere, toon(fur), 0, 0.85 * r, 0, 0.62 * r, 0.55 * r, 0.95 * r);
-  R.hulls.push(outline(body));
-  part(p, GEO.sphere, toon(leader ? 0x6e6e78 : 0x9a9aa0), 0, 0.75 * r, 0.4 * r, 0.45 * r, 0.45 * r, 0.45 * r);
-  const head = part(p, GEO.sphere, toon(fur), 0, 1.25 * r, 0.95 * r, 0.45 * r, 0.42 * r, 0.48 * r);
-  R.hulls.push(outline(head));
-  part(p, GEO.sphere, toon(dark), 0, 1.12 * r, 1.35 * r, 0.2 * r, 0.16 * r, 0.25 * r);
-  for (const sx of [-1, 1]) {
-    part(p, GEO.sphereLo, glow(leader ? 0xff3b30 : 0xff9f1c, 1.8), sx * 0.2 * r, 1.35 * r, 1.33 * r, 0.08 * r, 0.08 * r, 0.08 * r);
-    part(p, GEO.cone, toon(fur), sx * 0.25 * r, 1.7 * r, 0.85 * r, 0.14 * r, 0.35 * r, 0.12 * r);
-    part(p, GEO.cone, glow(flame, 2), sx * 0.25 * r, 1.92 * r, 0.85 * r, 0.07 * r, 0.16 * r, 0.06 * r);
-  }
-  const tail = new THREE.Group();
-  tail.position.set(0, 1.0 * r, -0.85 * r);
-  part(tail, GEO.cone, toon(fur), 0, 0.15 * r, -0.4 * r, 0.18 * r, 0.9 * r, 0.18 * r).rotation.x = -2.0;
-  part(tail, GEO.cone, glow(flame, 2.2), 0, 0.35 * r, -0.75 * r, 0.12 * r, 0.4 * r, 0.12 * r).rotation.x = -2.0;
-  p.add(tail);
-  if (leader) for (const z of [-0.6, -0.3, 0, 0.3, 0.6]) part(p, GEO.cone, toon(0xd62828), 0, 1.45 * r, z * r, 0.1 * r, 0.3 * r, 0.1 * r);
-  const legs: THREE.Mesh[] = [];
-  for (const sx of [-1, 1]) for (const z of [-0.45, 0.5]) {
-    const leg = part(p, GEO.cyl, toon(dark), sx * 0.35 * r, 0.35 * r, z * r, 0.12 * r, 0.7 * r, 0.12 * r);
-    legs.push(leg);
-  }
-  R.animate = (t, moving) => {
-    const s = moving ? 0.022 : 0;
-    legs.forEach((l, i) => { l.rotation.x = Math.sin(t * s + (i % 2) * Math.PI + (i > 1 ? Math.PI : 0)) * 0.6; });
-    tail.rotation.y = Math.sin(t * 0.01) * 0.35;
-    p.position.y = moving ? Math.abs(Math.sin(t * 0.022)) * 0.12 * r : 0;
   };
   return R;
 }
@@ -255,10 +195,6 @@ interface UalSpec {
 const UAL_OF: Partial<Record<Species, UalSpec>> = {
   spider: { body: 'imp', height: 46, map: 'beasts/imp_blue.jpg',
     look: { glow: 0x9a50ff, glowI: 0.25, roughness: 0.6, roles: { attack: 'Sword_Attack', idle: 'Sword_Idle' } } },
-  flameWolf: { body: 'imp', height: 54, hide: /Chains/,
-    look: { glow: 0xff5010, glowI: 0.3, roughness: 0.6, roles: { attack: 'Sword_Attack', idle: 'Sword_Idle' } } },
-  packLeader: { body: 'imp', height: 78, map: 'beasts/imp_green.jpg', hide: /Chains/,
-    look: { tint: 0x9a7a6a, glow: 0xff7010, glowI: 0.5, roughness: 0.55, roles: { attack: 'Sword_Attack', idle: 'Sword_Idle' } } },
   soldier: { body: 'heroBody', height: 62, clothed: true,
     gear: [['fitBody', 'hero/outfit/soldier.jpg'], ['fitArms', 'hero/outfit/soldier.jpg'], ['fitLegs', 'hero/outfit/legs.jpg'],
       ['fitBoots', 'hero/outfit/soldier.jpg'], ['fitBelts', 'hero/outfit/soldier.jpg'], ['fitHood', 'hero/outfit/soldier.jpg'], ['imp', undefined, /Mace/]],
@@ -293,15 +229,14 @@ function ualRig(spec: UalSpec): Rig {
 }
 
 export function buildEnemy(sp: Species): Rig {
+  if (sp === 'lizard') return caveFrog(ENEMY_RADII[sp]);
+  if (sp === 'flameWolf' || sp === 'packLeader') return flameWolf(ENEMY_RADII[sp], sp === 'packLeader');
   const ual = UAL_OF[sp];
   if (ual && hasModel(ual.body) && hasModel('heroAnims')) return ualRig(ual);
   if (hasModel(MODEL_OF[sp][0])) return modelRig(sp);
   const r = ENEMY_RADII[sp];
   switch (sp) {
     case 'spider': return spider(r);
-    case 'lizard': return lizard(r);
-    case 'flameWolf': return wolf(r, false);
-    case 'packLeader': return wolf(r, true);
     case 'stormEagle': return eagle(r);
     case 'soldier': return human(r, false);
     case 'captain': return human(r, true);

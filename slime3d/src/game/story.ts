@@ -9,7 +9,7 @@ import { firstTime } from '../systems/state';
 import { stageTitle } from '../ui/ui';
 import { sfx } from '../systems/audio';
 import { oldDragon, type OldDragon } from '../meshes/oldDragon';
-import { ground, CRATER, aboveCave, inCrater } from '../world/terrain';
+import { ground, CRATER, GATE, aboveCave, inCrater } from '../world/terrain';
 import { CHAPTERS } from '../data/world';
 
 const Z1 = CHAPTERS[1];
@@ -267,7 +267,12 @@ export class Dragon {
     const { player, s } = this.c;
     const near = (Math.abs(player.x - Z1.dragon!.barrierX) < DRAGON.eyeOpenRange && inCrater(player.x, player.y) && !aboveCave(player.x, player.y, player.h)) || s.stats.named > 0;
     this.open += ((near ? 1 : 0) - this.open) * Math.min(1, dt * 0.004);
-    this.art.update(dt, timeMs, this.open);
+    // The cave is under a mountain: draw it only from inside, or from the gate's canyon.
+    const seen = (inCrater(player.x, player.y) && !aboveCave(player.x, player.y, player.h))
+      || Math.hypot(player.x - GATE.x, player.y - GATE.y) < 700;
+    for (const part of this.group.children) if (part !== this.art.root && part !== this.exit) part.visible = seen;
+    for (const part of this.art.root.children) if (!(part as THREE.Light).isLight) part.visible = seen;
+    if (seen) this.art.update(dt, timeMs, this.open);
     (this.barrier.material as THREE.MeshBasicMaterial).opacity = s.stats.named ? 0.07 : 0.16 + 0.07 * Math.sin(timeMs * 0.003);
     if (this.exit) {
       this.exit.rotation.y = timeMs * 0.001;
@@ -281,10 +286,12 @@ const WAVE_LINES: Array<[LineKey, number]> = [['zone3_intro', 1], ['zone3_intro'
 /** Zone 3 defence: wave 1 8 soldiers, wave 2 12 + captain, Awakening, wave 3 15 for Big Gulp. */
 export class Waves {
   private pending = 0;
+  /** Last wave already cleared: each one is handled once, whatever else dies afterwards. */
+  private cleared = -1;
+  private started = -1;
 
   constructor(private c: Ctx) {
     c.bus.on('enemy-killed', () => this.onKill());
-    c.bus.on('evolution', (stage: number) => { if (stage === 4) this.start(2); });
   }
 
   begin(): void { this.c.clock.after(4000, () => this.start(0)); }
@@ -292,6 +299,7 @@ export class Waves {
   private start(w: number): void {
     const { s, ui, clock, enemies, zone } = this.c;
     s.wave = w;
+    this.started = w;
     ui.say(...WAVE_LINES[w]);
     sfx.horn();
     ui.showBanner(`WAVE ${w + 1}`, w === 2 ? 'Big Gulp them all' : 'Defend Dewdrop', '#ff9f7a');
@@ -309,14 +317,21 @@ export class Waves {
     });
   }
 
+  // Waves run strictly 1, 2, 3. The awakening (30 souls) can happen at any point before the
+  // third, so it must not start or reorder waves: that left the last wave unreachable.
   private onKill(): void {
     const { s, ui, clock, enemies, bus } = this.c;
-    if (this.pending > 0 || enemies.aliveWave() > 0) return;
+    const w = this.started;
+    if (w < 0 || w <= this.cleared || this.pending > 0 || enemies.aliveWave() > 0) return;
+    this.cleared = w;
     bus.emit('wave-clear');
-    if (s.wave === 0) {
+    if (w === 0) {
       ui.say('wave_clear');
       clock.after(WAVES.breakMs, () => this.start(1));
-    } else if (s.wave === 2) {
+    } else if (w === 1) {
+      // Long enough for the awakening to play out first.
+      clock.after(WAVES.breakMs + 4000, () => this.start(2));
+    } else {
       s.stats.wave3 = 1;
       bus.emit('stats');
     }

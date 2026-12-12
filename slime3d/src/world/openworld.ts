@@ -13,7 +13,7 @@ export interface Collider { x: number; y: number; r: number; top?: number }
 const CAVE_OFF = { x: 600, y: 4300 };
 const FOREST_OFF = { x: 1000, y: 2600 };
 
-const CHUNK = 2000;
+const CHUNK = 1500;
 
 /** Instances per (geometry, material, world chunk); one InstancedMesh each. */
 class Batch {
@@ -65,7 +65,7 @@ GRASS_MAT.onBeforeCompile = (sh) => {
 const TRUNK = new THREE.CylinderGeometry(0.55, 1, 1, 8).translate(0, 0.5, 0);
 /** A leafy canopy: a lumpy core with leaves poking out all round, so the outline is not a ball. */
 const BLOB = (() => {
-  const core = new THREE.IcosahedronGeometry(0.86, 1);
+  const core = new THREE.IcosahedronGeometry(0.86, 0);
   const cp = core.attributes.position;
   const lump = (x: number, y: number, z: number): number => 1 + Math.sin(x * 5.1 + y * 3.3) * 0.1 + Math.sin(z * 4.7 - y * 2.9) * 0.1;
   for (let i = 0; i < cp.count; i++) {
@@ -76,9 +76,9 @@ const BLOB = (() => {
   const pos = Array.from(cp.array);
   const nor = Array.from(core.attributes.normal.array);
   const n = new THREE.Vector3(), t = new THREE.Vector3(), u = new THREE.Vector3(), p = new THREE.Vector3();
-  for (let i = 0; i < 70; i++) {
+  for (let i = 0; i < 40; i++) {
     // Leaves spread evenly over the sphere (golden-angle spiral).
-    const y = 1 - (i + 0.5) / 35;
+    const y = 1 - (i + 0.5) / 20;
     const r = Math.sqrt(1 - y * y), a = i * 2.39996;
     n.set(Math.cos(a) * r, y, Math.sin(a) * r);
     t.set(-n.z, 0.35, n.x).normalize();
@@ -102,11 +102,11 @@ const CRYSTAL = new THREE.OctahedronGeometry(1, 0);
 /** A tuft of seven bent, tapered blades: dark at the root, lighter at the tips. */
 const BLADES = (() => {
   const pos: number[] = [], col: number[] = [], nor: number[] = [];
-  for (let i = 0; i < 7; i++) {
+  for (let i = 0; i < 4; i++) {
     const a = i * 2.39996;
     const lean = 0.25 + (i % 3) * 0.17;
     const h = 0.62 + ((i * 5) % 7) * 0.065;
-    const w = 0.085;
+    const w = 0.11;
     const ox = Math.cos(a) * 0.16 * (i % 4), oz = Math.sin(a) * 0.16 * (i % 4);
     const sx = -Math.sin(a) * w, sz = Math.cos(a) * w;
     const at = (t: number): [number, number, number] => [ox + Math.cos(a) * lean * t * t, h * t * (1 - 0.12 * t), oz + Math.sin(a) * lean * t * t];
@@ -186,7 +186,7 @@ export class OpenWorld {
 
     this.hemi.position.set(0, 1, 0);
     this.sun.castShadow = quality === 'high';
-    this.sun.shadow.mapSize.set(2048, 2048);
+    this.sun.shadow.mapSize.set(1536, 1536);
     const sc = this.sun.shadow.camera;
     sc.left = -650; sc.right = 650; sc.top = 650; sc.bottom = -650; sc.near = 10; sc.far = 3000;
     this.sun.shadow.bias = -0.0006;
@@ -194,6 +194,11 @@ export class OpenWorld {
     this.group.add(this.hemi, this.sun, this.sun.target);
     this.applyLook(true);
     scene.add(this.group);
+    this.group.traverse((o) => {
+      if (o === this.sun || o === this.sun.target || o === this.glowLight || o === this.sky) return;
+      o.updateMatrix();
+      o.matrixAutoUpdate = false;
+    });
   }
 
   // ---------- terrain ----------
@@ -327,8 +332,8 @@ export class OpenWorld {
     const g = 0.8 + rng() * 0.4;
     b.add('trunk', TRUNK, toon(0xffffff, 0, 1, 0.95), x, h, z, 0.13 * s, s * 1.05, 0.13 * s, ry, 0x6b4a2b);
     b.add('leaf', BLOB, toon(0xffffff, 0, 1, 0.85), x, h + 1.25 * s, z, 0.78 * s, 0.62 * s, 0.78 * s, ry, new THREE.Color(0.12 * g, 0.3 * g, 0.1 * g).getHex());
-    b.add('leaf', BLOB, toon(0xffffff, 0, 1, 0.85), x - 0.25 * s, h + 1.6 * s, z + 0.1 * s, 0.55 * s, 0.48 * s, 0.55 * s, ry + 1, new THREE.Color(0.16 * g, 0.36 * g, 0.12 * g).getHex());
-    b.add('leaf', BLOB, toon(0xffffff, 0, 1, 0.85), x + 0.3 * s, h + 1.45 * s, z - 0.2 * s, 0.5 * s, 0.42 * s, 0.5 * s, ry + 2, new THREE.Color(0.2 * g, 0.42 * g, 0.14 * g).getHex());
+    b.add('leaf', BLOB, toon(0xffffff, 0, 1, 0.85), x - 0.25 * s, h + 1.6 * s, z + 0.1 * s, 0.55 * s, 0.48 * s, 0.55 * s, ry + 1, new THREE.Color(0.16 * g, 0.36 * g, 0.12 * g).getHex(), false);
+    b.add('leaf', BLOB, toon(0xffffff, 0, 1, 0.85), x + 0.3 * s, h + 1.45 * s, z - 0.2 * s, 0.5 * s, 0.42 * s, 0.5 * s, ry + 2, new THREE.Color(0.2 * g, 0.42 * g, 0.14 * g).getHex(), false);
     this.colliders.push({ x, y: z, r: 0.2 * s + 6, top: h + 2.1 * s });
   }
 

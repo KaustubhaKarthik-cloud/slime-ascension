@@ -127,6 +127,7 @@ export class Game {
     const c = this.c;
     const { s, player } = c;
     this.started = true;
+    this.objectives.retire(); // the skipped chapter's goals are not to be tracked
     player.frozen = false;
     this.ui.showHud(true);
     Object.assign(s.stats, { items: 3, waterBlade: 1, named: 1, exited: 1 });
@@ -182,6 +183,7 @@ export class Game {
       c.zone = CHAPTERS[s.zone];
       c.player.setZone(c.zone);
       c.enemies.setZone(c.zone);
+      this.objectives.retire();
       this.objectives = new Objectives(c);
       if (s.zone === 2) { music.play('forest'); this.revealMs = REVEAL_MS; }
       else this.beginDusk();

@@ -104,6 +104,29 @@ function retarget(clip: THREE.AnimationClip, ratio: number): THREE.AnimationClip
   return new THREE.AnimationClip(clip.name, clip.duration, tracks);
 }
 
+/**
+ * Meshes rigged the same way (same bones, same bind pose) share one skeleton, so its bone
+ * matrices are computed and uploaded once per character instead of once per piece.
+ */
+export function shareSkeleton(pool: THREE.Skeleton[], sk: THREE.Skeleton): THREE.Skeleton {
+  const hit = pool.find((o) => o.bones.length === sk.bones.length && o.bones.every((b, i) => b === sk.bones[i]
+    && o.boneInverses[i].elements.every((v, k) => Math.abs(v - sk.boneInverses[i].elements[k]) < 1e-4)));
+  if (hit) return hit;
+  pool.push(sk);
+  return sk;
+}
+
+/**
+ * Skinned bounds don't follow the animation, so give a generous sphere: off-screen creatures
+ * are skipped, without any limb popping out of view at the screen edge.
+ */
+export function roomyBounds(m: THREE.SkinnedMesh): void {
+  if (!m.geometry.boundingSphere) m.geometry.computeBoundingSphere();
+  const s = m.geometry.boundingSphere!.clone();
+  s.radius *= 2.2;
+  m.boundingSphere = s;
+}
+
 /** Fresnel rim glow: keeps the lit shading, outlines the silhouette in the creature's colour. */
 function rim(m: THREE.MeshStandardMaterial, color: number, k: number): { value: THREE.Color } {
   const u = { value: new THREE.Color(color).multiplyScalar(k) };
@@ -219,6 +242,7 @@ export class Model {
   readonly height: number;
   /** World units per model unit. */
   readonly unit: number;
+  readonly skeletons: THREE.Skeleton[] = [];
   private readonly inner: THREE.Group;
   private readonly actions = new Map<string, THREE.AnimationAction>();
   private readonly mats: THREE.MeshStandardMaterial[] = [];
@@ -248,7 +272,11 @@ export class Model {
       if (!m.isMesh) return;
       m.castShadow = true;
       m.receiveShadow = true;
-      m.frustumCulled = false; // skinned bounds don't follow the animation
+      if ((m as THREE.SkinnedMesh).isSkinnedMesh) {
+        const skinned = m as THREE.SkinnedMesh;
+        skinned.skeleton = shareSkeleton(this.skeletons, skinned.skeleton);
+        roomyBounds(skinned);
+      }
       const list = Array.isArray(m.material) ? m.material : [m.material];
       const out = list.map((mat) => {
         const c = (mat as THREE.MeshStandardMaterial).clone();

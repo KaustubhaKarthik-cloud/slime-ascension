@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { VILLAGE_C, VILLAGE_H } from '../world/terrain';
-import { toon, glow, GEO, mesh, outline } from '../render/materials';
+import { toon, glow, GEO, mesh } from '../render/materials';
+import { bake } from '../render/bake';
 import type { Ctx } from './ctx';
 import type { RunState } from '../systems/state';
 import { sfx } from '../systems/audio';
@@ -22,10 +23,8 @@ function hut(r: number, lit: boolean, roof = 0xb58f4a): THREE.Group {
   const g = new THREE.Group();
   const wall = mesh(GEO.cyl, toon(0xd9b98a), 0, r * 0.5, 0);
   wall.scale.set(r, r, r);
-  outline(wall, 1.05);
   const rf = mesh(GEO.cone, toon(roof), 0, r * 1.45, 0);
   rf.scale.set(r * 1.35, r * 1.0, r * 1.35);
-  outline(rf, 1.05);
   const door = mesh(GEO.box, toon(0x5a3a22), 0, r * 0.32, r * 0.95);
   door.scale.set(r * 0.4, r * 0.62, r * 0.12);
   const win = new THREE.Mesh(GEO.box, lit ? glow(0xffc93c, 2.2) : toon(0x3a2a1a));
@@ -61,7 +60,6 @@ function tent(color: number): THREE.Group {
   const t = mesh(GEO.cone4, toon(color), 0, 20, 0);
   t.scale.set(30, 40, 30);
   t.rotation.y = Math.PI / 4;
-  outline(t, 1.05);
   const flap = mesh(GEO.cone4, toon(0x3a2a1a), 0, 10, 16);
   flap.scale.set(8, 20, 4);
   flap.rotation.y = Math.PI / 4;
@@ -117,11 +115,9 @@ function hall(lit: boolean): THREE.Group {
   const g = new THREE.Group();
   const base = mesh(GEO.box, toon(0xc9a272), 0, 28, 0);
   base.scale.set(130, 56, 80);
-  outline(base, 1.03);
   const roof = mesh(GEO.cone4, toon(0x7b1e1e), 0, 82, 0);
   roof.scale.set(100, 54, 62);
   roof.rotation.y = Math.PI / 4;
-  outline(roof, 1.04);
   const door = mesh(GEO.box, toon(0x3a2a1a), 0, 20, 41);
   door.scale.set(26, 40, 2);
   g.add(base, roof, door);
@@ -146,7 +142,6 @@ function stall(): THREE.Group {
   const g = new THREE.Group();
   const counter = mesh(GEO.box, toon(0x8b6f47), 0, 10, 0);
   counter.scale.set(50, 20, 24);
-  outline(counter, 1.04);
   g.add(counter);
   for (let i = 0; i < 4; i++) {
     const stripe = mesh(GEO.box, toon(i % 2 ? 0xffffff : 0xd62828), -18.75 + i * 12.5, 40, 0);
@@ -218,6 +213,10 @@ export class Village {
     P(stall(), 3, 140, 60, -0.5);
     P(torch(), 3, -45, 200);
     P(torch(), 3, 45, 200);
+    // Flames flicker and windows light up on their own; everything else merges per building.
+    const lively = new Set<THREE.Object3D>();
+    this.group.traverse((o) => { if (o.name) lively.add(o); });
+    bake(this.group, lively);
     this.group.traverse((o) => {
       if (o.name === 'flame') this.flames.push(o);
       if (o.name === 'window') this.windows.push(o as THREE.Mesh);

@@ -1,7 +1,8 @@
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { toon, glow, GEO, mesh, outline } from '../render/materials';
 import { ENEMY_RADII, type Species } from '../data/enemies';
-import { Model, hasModel, type ModelKey, type Look } from '../render/models';
+import { Model, hasModel, roomyBounds, type ModelKey, type Look } from '../render/models';
 import { wearOn, jellyArm } from './hero';
 import { caveFrog, flameWolf } from './beasts';
 
@@ -206,11 +207,60 @@ const UAL_OF: Partial<Record<Species, UalSpec>> = {
     look: { eye: 0xff2a10, glow: 0xc01010, glowI: 0.5, roughness: 0.55, roles: { attack: 'Sword_Attack', idle: 'Sword_Idle' } } },
 };
 
+const mergedGear = new Map<string, THREE.BufferGeometry | null>();
+
+/** Armour pieces with the same palette and skeleton become one mesh: one draw instead of six. */
+function mergeGear(worn: THREE.SkinnedMesh[], key: string): void {
+  const groups = new Map<string, THREE.SkinnedMesh[]>();
+  for (const m of worn) {
+    const mat = m.material as THREE.MeshStandardMaterial;
+    const id = `${mat.map?.uuid}|${m.skeleton.uuid}|${mat.vertexColors}`;
+    const list = groups.get(id);
+    if (list) list.push(m); else groups.set(id, [m]);
+  }
+  for (const list of groups.values()) {
+    if (list.length < 2) continue;
+    const id = `${key}|${list.map((m) => m.geometry.uuid).join()}`;
+    let geo = mergedGear.get(id);
+    if (geo === undefined) {
+      // Vertex-coloured pieces need their colours kept, or they render black.
+      const names = ['position', 'normal', 'uv', 'skinIndex', 'skinWeight'];
+      if ((list[0].material as THREE.MeshStandardMaterial).vertexColors) names.push('color');
+      geo = mergeGeometries(list.map((m) => {
+        const g = new THREE.BufferGeometry();
+        for (const name of names) g.setAttribute(name, m.geometry.attributes[name]);
+        g.setIndex(m.geometry.index);
+        return g;
+      }));
+      mergedGear.set(id, geo);
+    }
+    if (!geo) continue; // attribute formats differ: leave the pieces as they are
+    const [first] = list;
+    const one = new THREE.SkinnedMesh(geo, first.material);
+    one.name = 'gear';
+    one.position.copy(first.position);
+    one.quaternion.copy(first.quaternion);
+    one.scale.copy(first.scale);
+    first.parent!.add(one);
+    one.bind(first.skeleton, first.bindMatrix);
+    one.receiveShadow = true;
+    one.castShadow = false;
+    roomyBounds(one);
+    for (const m of list) m.removeFromParent();
+  }
+}
+
 function ualRig(spec: UalSpec): Rig {
   const look = { ...spec.look, map: spec.map ? tex(spec.map) : undefined };
   const model = new Model(spec.body, spec.height, look);
   if (spec.hide) model.obj.traverse((o) => { if (spec.hide!.test(o.name)) o.visible = false; });
-  for (const [key, pal, only] of spec.gear ?? []) wearOn(model, key, pal ? tex(pal) : undefined, only);
+  // The body already throws the silhouette's shadow: gear need not be drawn a second time for it.
+  const worn: THREE.SkinnedMesh[] = [];
+  for (const [key, pal, only] of spec.gear ?? []) for (const m of wearOn(model, key, pal ? tex(pal) : undefined, only)) {
+    m.castShadow = false;
+    worn.push(m);
+  }
+  mergeGear(worn, `${spec.body}|${spec.height}`);
   if (spec.clothed) model.obj.traverse((o) => {
     const sk = o as THREE.SkinnedMesh;
     if (sk.isSkinnedMesh && /superhero/i.test(sk.name)) jellyArm(sk, sk.material as THREE.MeshStandardMaterial, true, false);

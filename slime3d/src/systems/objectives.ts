@@ -16,6 +16,15 @@ export class Objectives {
     this.check();
   }
 
+  /**
+   * Stop tracking. A tracker reads whichever chapter is current, so one left running (chapter
+   * select skips its chapter) would complete the next chapter a second time.
+   */
+  retire(): void {
+    this.done = true;
+    this.text = '';
+  }
+
   check(): void {
     if (this.done) return;
     const { zone, s, bus } = this.c;

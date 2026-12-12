@@ -5,6 +5,7 @@
  */
 import * as THREE from 'three';
 import { sourceOf } from '../render/models';
+import { bake } from '../render/bake';
 
 const LENGTH = 390;
 export const PILLAR_H = 52;
@@ -146,6 +147,7 @@ function rockPillar(): THREE.Group {
       g.add(shard);
     }
   }
+  bake(g, new Set([column]));
   return g;
 }
 
@@ -170,7 +172,9 @@ export function oldDragon(facingX: number, facingZ: number, emit: Emit): OldDrag
     const mesh = new THREE.Mesh(source.geometry, skin);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
-    mesh.frustumCulled = false;
+    // Culled like anything else; the bounds are padded for the lifting head.
+    source.geometry.computeBoundingSphere();
+    source.geometry.boundingSphere!.radius *= 1.15;
     beast.add(mesh);
     // Find the lids on the unscaled mesh, so the eyes are in the same space as the skin.
     const probe = new THREE.Mesh(source.geometry, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }));

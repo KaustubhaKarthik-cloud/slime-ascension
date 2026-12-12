@@ -10,7 +10,7 @@ import type { Bus } from '../core/bus';
 import type { Player } from './player';
 import type { Fx } from './fx';
 import { sfx } from '../systems/audio';
-import { ground, CRATER, VILLAGE_C, aboveCave } from '../world/terrain';
+import { ground, CRATER, aboveCave } from '../world/terrain';
 import type { Ui } from '../ui/ui';
 
 const inCrater = (x: number, y: number): boolean => x > CRATER.x && x < CRATER.x + CRATER.w && y > CRATER.y && y < CRATER.y + CRATER.h;
@@ -55,6 +55,7 @@ export interface Enemy {
 /** Enemy AI, HP, weakened state, contact attacks, respawn. Logic is the tested 2D port. */
 export class Enemies {
   readonly list: Enemy[] = [];
+  private frame = 0;
   readonly group = new THREE.Group();
 
   constructor(private s: RunState, private zone: ZoneDef, private player: Player, private fx: Fx,
@@ -191,18 +192,20 @@ export class Enemies {
     const pr = p.radius;
     const s = dt / 1000;
     const b = this.zone.bounds;
-    // The battle for Dewdrop is between you and the army: wild beasts keep away from the village.
+    // The battle for Dewdrop is between you and the army: the wild beasts are gone (and not drawn).
     if (this.zone.id === 3) {
       for (let i = this.list.length - 1; i >= 0; i--) {
         const e = this.list[i];
-        if (e.wave || e.captured || e.dying > 0 || Math.hypot(e.x - VILLAGE_C.x, e.y - VILLAGE_C.y) > 750) continue;
+        if (e.wave || e.captured || e.dying > 0) continue;
         e.active = false;
         this.clock.kill(e);
         this.group.remove(e.rig.root);
         this.list.splice(i, 1);
       }
     }
-    for (const e of this.list) {
+    this.frame++;
+    for (let i = 0; i < this.list.length; i++) {
+      const e = this.list[i];
       const root = e.rig.root;
       if (e.captured || e.dying > 0) {
         if (e.dying > 0) { root.position.set(e.x, e.h + e.lift, e.y); continue; }
@@ -212,8 +215,10 @@ export class Enemies {
         continue;
       }
       const moving = Math.abs(e.vx) + Math.abs(e.vy) > 5;
-      // Off-screen-distance mobs skip skinning updates.
-      if (Math.abs(e.x - p.x) + Math.abs(e.y - p.y) < 2400) e.rig.animate(timeMs, moving);
+      // Far mobs animate less often, and very far ones are not drawn at all.
+      const far = Math.abs(e.x - p.x) + Math.abs(e.y - p.y);
+      root.visible = far < 2600;
+      if (far < 2400 && (far < 650 || (this.frame + i) % (far < 1300 ? 2 : 4) === 0)) e.rig.animate(timeMs, moving);
       // Spring the hit squash back to rest.
       const pv = e.rig.pivot.scale;
       pv.x += (1 - pv.x) * Math.min(1, dt * 0.02);

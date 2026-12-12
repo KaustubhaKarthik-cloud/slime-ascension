@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { Poser, mixDirs, HOVER, SOAR, LANDING } from './pose';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
-import { Model, hasModel, sourceOf, type ModelKey } from '../render/models';
+import { Model, hasModel, sourceOf, roomyBounds, shareSkeleton, type ModelKey } from '../render/models';
 import { BAT, BAT_TIPS, type Air } from './humanoid';
 
 const JELLY_BONES = /^(upperarm|lowerarm|hand|index|middle|ring|pinky|thumb)_.*l$/;
@@ -74,10 +74,10 @@ export function wearOn(model: Model, key: ModelKey, map?: THREE.Texture, only?: 
     mesh.quaternion.copy(b.quaternion);
     mesh.scale.copy(b.scale);
     b.parent!.add(mesh);
-    mesh.bind(new THREE.Skeleton(bones, part.skeleton.boneInverses), b.bindMatrix);
+    mesh.bind(shareSkeleton(model.skeletons, new THREE.Skeleton(bones, part.skeleton.boneInverses)), b.bindMatrix);
     mesh.castShadow = true;
     mesh.receiveShadow = true;
-    mesh.frustumCulled = false;
+    roomyBounds(mesh);
     out.push(mesh);
   });
   return out;

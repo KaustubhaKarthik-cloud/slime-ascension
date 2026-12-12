@@ -55,14 +55,14 @@ export class Renderer {
 
   constructor(parent: HTMLElement) {
     this.gl = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-    this.gl.setPixelRatio(Math.min(1.5, window.devicePixelRatio));
+    this.gl.setPixelRatio(Math.min(1, window.devicePixelRatio));
     this.gl.shadowMap.enabled = true;
-    this.gl.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.gl.shadowMap.type = THREE.PCFShadowMap;
     this.gl.toneMapping = THREE.ACESFilmicToneMapping;
     this.gl.toneMappingExposure = 1.2;
     parent.appendChild(this.gl.domElement);
     // HalfFloat target keeps HDR values above 1 for selective bloom (threejs-aaa-vfx-builder law 1).
-    const rt = new THREE.WebGLRenderTarget(960, 640, { type: THREE.HalfFloatType, samples: 4 });
+    const rt = new THREE.WebGLRenderTarget(960, 640, { type: THREE.HalfFloatType, samples: 2 });
     this.composer = new EffectComposer(this.gl, rt);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
     this.bloom = new UnrealBloomPass(new THREE.Vector2(480, 320), 0.42, 0.3, 1.05);
@@ -77,6 +77,7 @@ export class Renderer {
     const w = window.innerWidth;
     const h = window.innerHeight;
     this.gl.setSize(w, h);
+    this.composer.setPixelRatio(this.gl.getPixelRatio());
     this.composer.setSize(w, h);
     this.bloom.resolution.set(w / 2, h / 2); // half-res bloom
     this.camera.aspect = w / h;
@@ -104,7 +105,7 @@ export class Renderer {
   setQuality(q: 'low' | 'high'): void {
     this.lowQuality = q === 'low';
     this.gl.shadowMap.enabled = q === 'high';
-    this.gl.setPixelRatio(q === 'high' ? Math.min(1.5, window.devicePixelRatio) : 1);
+    this.gl.setPixelRatio(q === 'high' ? Math.min(1, window.devicePixelRatio) : 0.85);
     this.resize();
   }
 
@@ -124,7 +125,7 @@ export class Renderer {
       if (this.slowFor > 3000) {
         this.lowQuality = true;
         this.gl.shadowMap.enabled = false;
-        this.gl.setPixelRatio(1);
+        this.gl.setPixelRatio(0.85);
         this.resize();
       }
     }

@@ -3,7 +3,7 @@
  * skin, jointed legs and their own gaits. They plug into the enemy Rig like the models do.
  */
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { bake } from '../render/bake';
 import { GEO, outline } from '../render/materials';
 import type { Rig } from './enemies';
 
@@ -132,39 +132,6 @@ const lit = (color: number, k: number): THREE.MeshBasicMaterial =>
 const solid = (color: number, roughness = 0.6): THREE.MeshStandardMaterial =>
   cached(`s${color}|${roughness}`, () => new THREE.MeshStandardMaterial({ color, roughness }));
 
-/**
- * One draw call per joint and material: merge each group's rigid pieces. Meshes that animate on
- * their own (listed in `keep`) or carry a hit outline stay separate.
- */
-function bake(root: THREE.Object3D, keep: Set<THREE.Object3D>): void {
-  const groups: THREE.Object3D[] = [];
-  root.traverse((o) => { if (!(o as THREE.Mesh).isMesh) groups.push(o); });
-  for (const g of groups) {
-    const byMat = new Map<THREE.Material, THREE.Mesh[]>();
-    for (const c of g.children) {
-      const m = c as THREE.Mesh;
-      if (!m.isMesh || m.children.length || keep.has(m)) continue;
-      const list = byMat.get(m.material as THREE.Material);
-      if (list) list.push(m); else byMat.set(m.material as THREE.Material, [m]);
-    }
-    for (const [mat, list] of byMat) {
-      if (list.length < 2) continue;
-      const parts = list.map((m) => {
-        m.updateMatrix();
-        const geo = (m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone()).applyMatrix4(m.matrix);
-        geo.deleteAttribute('uv');
-        return geo;
-      });
-      const merged = mergeGeometries(parts);
-      if (!merged) continue;
-      for (const m of list) g.remove(m);
-      const one = new THREE.Mesh(merged, mat);
-      merged.computeBoundingSphere();
-      one.castShadow = merged.boundingSphere!.radius > 6; // teeth, claws and warts skip the shadow pass
-      g.add(one);
-    }
-  }
-}
 
 function rig(height: number): Rig {
   const root = new THREE.Group();

@@ -81,6 +81,8 @@ Each big thing in the game grows from a small one, and you play that growth inst
   | Lightning Strike | Storm wisp |
 
 - **Followers:** each named creature follows you and fights. Every name grows the village.
+- **Bosses:** the flame wolf alpha, the storm wisp and the army's captain each have a big attack that is warned on the ground first. Step out of the circle to avoid it.
+- **Finding your way:** a column of golden light marks the current objective, alongside the compass.
 - **Death:** there is no game over. You reform at the village and lose 10% of your mana.
 - **Chapters:**
   1. **The Sealed Cave:** eat three items, steal Water Blade, wake the Old Dragon.
@@ -156,12 +158,13 @@ The game concept, design decisions, art direction and asset choices were made by
 - **Best experience:** a desktop browser with a dedicated GPU, using the High quality setting. The Low setting turns off shadows and post effects for integrated graphics.
 - **Known limitations:**
   - Keyboard and mouse only; no gamepad.
-  - The first load fetches about 15 MB of models.
+  - The first load fetches about 30 MB of models.
 
 ## Screenshots
 
-![The Sealed Cave: looking up at the roof](screenshots/3d-cave-roof.png)
-![A stolen power](screenshots/3d-gulp.png)
-![The World Above](screenshots/3d-forest.png)
-![The Demon Lord](screenshots/3d-demonlord.png)
-![Dusk: the army arrives](screenshots/3d-dusk.png)
+![The Old Dragon sleeping beyond the barrier](screenshots/3d-cave-dragon.png)
+![Gulping a weakened cave frog](screenshots/3d-gulp.png)
+![The World Above and the mountain over the cave](screenshots/3d-world-mountain.png)
+![The Demon Lord in flight](screenshots/3d-demonlord.png)
+![A boss attack, warned on the ground](screenshots/3d-boss.png)
+![Dusk: defending Dewdrop](screenshots/3d-dusk.png)

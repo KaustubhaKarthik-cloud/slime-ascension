@@ -11,7 +11,7 @@ const FILES = {
   hywirl: 'monsters/Hywirl.gltf',
   goblin: 'monsters/Orc_Blob.gltf',
   ogre: 'monsters/Orc_Skull.gltf',
-  dragon: 'monsters/Dragon_Evolved.gltf',
+  oldDragon: 'dragon/old_dragon.glb',
   minion: 'kaykit/Skeleton_Minion.glb',
   warrior: 'kaykit/Skeleton_Warrior.glb',
   rogue: 'kaykit/Rogue_Hooded.glb',

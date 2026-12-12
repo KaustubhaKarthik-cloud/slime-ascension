@@ -113,6 +113,7 @@ export class Menu {
       Built with Three.js, TypeScript and Vite.<br>
       Creature, character and nature models (CC0, public domain), restyled in-engine:<br>
       · Ultimate Monsters, Ultimate Stylized Nature, Universal Base Characters, Universal Animation Library, Modular Character Outfits – Fantasy, Bestiary – Dungeon Monsters and Characters – Fantasy Races by Quaternius (quaternius.com)<br>
+      · Old Dragon model generated with Tripo (AI)<br>
       · KayKit Adventurers and Skeletons by Kay Lousberg (kaylousberg.itch.io)<br>
       The slime, world, cave, effects, sounds and music are made in code at runtime.<br>
       AI assistance: Claude (Anthropic) via Claude Code.</div>`, [['Back', () => this.back()]]);

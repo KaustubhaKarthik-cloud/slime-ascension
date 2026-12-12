@@ -515,14 +515,14 @@ export class OpenWorld {
   /** Inside the cave: no sun, dark blue fog close in, the slime's glow as the key light. */
   private caveBlend(k: number): void {
     const B = this.base;
-    this.sun.intensity = B.sunI * (1 - 0.94 * k);
-    this.hemi.color.copy(B.sky).lerp(this.c1.setHex(0x34467a), k);
-    this.hemi.groundColor.copy(B.gnd).lerp(this.c1.setHex(0x0a0a16), k);
-    this.hemi.intensity = B.hemiI + (0.6 - B.hemiI) * k;
-    this.fog.color.copy(B.fog).lerp(this.c1.setHex(0x070b17), k);
-    this.fog.near = 1900 + (160 - 1900) * k;
-    this.fog.far = 5600 + (1500 - 5600) * k;
-    this.scene.environmentIntensity = B.envI + (0.025 - B.envI) * k;
+    this.sun.intensity = B.sunI * (1 - 0.9 * k);
+    this.hemi.color.copy(B.sky).lerp(this.c1.setHex(0x6f8ad6), k);
+    this.hemi.groundColor.copy(B.gnd).lerp(this.c1.setHex(0x3a2c58), k);
+    this.hemi.intensity = B.hemiI + (1.35 - B.hemiI) * k;
+    this.fog.color.copy(B.fog).lerp(this.c1.setHex(0x14213f), k);
+    this.fog.near = 1900 + (320 - 1900) * k;
+    this.fog.far = 5600 + (2300 - 5600) * k;
+    this.scene.environmentIntensity = B.envI + (0.07 - B.envI) * k;
     this.glowLight.intensity = 220 * k;
   }
 

@@ -3,19 +3,17 @@ import { EVOLUTION, JUICE, DRAGON, WAVES } from '../config';
 import type { LineKey } from '../data/lines';
 import type { Species } from '../data/enemies';
 import { STAGE_CAMERA } from '../render/renderer';
-import { dragon } from '../meshes/creatures';
-import type { Model } from '../render/models';
 import { glow, GEO } from '../render/materials';
 import type { Ctx } from './ctx';
 import { firstTime } from '../systems/state';
 import { stageTitle } from '../ui/ui';
 import { sfx } from '../systems/audio';
+import { oldDragon, type OldDragon } from '../meshes/oldDragon';
 import { ground, CRATER, aboveCave, inCrater } from '../world/terrain';
 import { CHAPTERS } from '../data/world';
 
 const Z1 = CHAPTERS[1];
 
-const DRAGON_R = 170;
 
 /** Pull the camera back for a stage: the world shrinks as you grow. */
 export function stageCamera(c: Ctx, stage: number, ms = 1800): void {
@@ -136,10 +134,7 @@ export class Evolution {
 /** Zone 1: the Old Dragon behind a barrier. Its eye opens as you approach; E names you. */
 export class Dragon {
   readonly group = new THREE.Group();
-  private eye: THREE.Mesh;
-  private lid: THREE.Mesh;
-  private model: Model | undefined;
-  private awake = false;
+  private art: OldDragon;
   private barrier: THREE.Mesh;
   private exit: THREE.Group | null = null;
   private busy = false;
@@ -147,31 +142,34 @@ export class Dragon {
 
   constructor(private c: Ctx) {
     const d = Z1.dragon!;
-    const dr = dragon(DRAGON_R);
-    dr.root.position.set(d.x, ground(d.x, d.y), d.y);
-    this.eye = dr.eye;
-    this.lid = dr.lid;
-    this.model = dr.model;
-    this.group.add(dr.root);
+    // Head toward where the slime wakes up, turned a little so you see it three-quarters on.
+    const dx = Z1.spawn.x - d.x, dz = Z1.spawn.y - d.y, len = Math.hypot(dx, dz);
+    const turn = 0.6;
+    const fx = -1 + (dx / len + 1) * turn, fz = (dz / len) * turn, fl = Math.hypot(fx, fz);
+    this.art = oldDragon(fx / fl, fz / fl, (x, y, z, vx, vy, vz, color, ms, size) => c.fx.emit(x, y, z, vx, vy, vz, color, ms, size, 0.9));
+    // The snout stops just short of the barrier.
+    const px = d.barrierX + this.art.reach * Math.abs(fx / fl) + 12;
+    this.art.root.position.set(px, ground(px, d.y), d.y);
+    this.group.add(this.art.root);
     const b = CRATER;
-    const mat = glow(0x7b61ff, 1.6, 0.35).clone();
+    const mat = glow(0x7b61ff, 1.3, 0.2).clone();
     mat.side = THREE.DoubleSide;
     mat.blending = THREE.AdditiveBlending;
     this.barrier = new THREE.Mesh(GEO.plane, mat);
-    this.barrier.position.set(d.barrierX, 45, b.y + b.h / 2);
+    this.barrier.position.set(d.barrierX, 20, b.y + b.h / 2);
     this.barrier.rotation.y = Math.PI / 2;
-    this.barrier.scale.set(b.h, 90, 1);
+    this.barrier.scale.set(b.h, 40, 1);
     this.group.add(this.barrier);
     // Rune posts along the barrier.
     for (let z = b.y + 40; z < b.y + b.h; z += 110) {
       const post = new THREE.Mesh(GEO.octa, glow(0xb388ff, 2));
-      post.position.set(d.barrierX, 96, z);
-      post.scale.set(5, 10, 5);
+      post.position.set(d.barrierX, 46, z);
+      post.scale.set(3, 7, 3);
       this.group.add(post);
     }
     c.player.barrierX = d.barrierX;
-    this.barrier.position.y = ground(d.barrierX, b.y + b.h / 2) + 45;
-    this.group.children.forEach((o) => { if (o !== this.barrier && o !== dr.root) o.position.y += ground(d.barrierX, o.position.z); });
+    this.barrier.position.y = ground(d.barrierX, b.y + b.h / 2) + 20;
+    this.group.children.forEach((o) => { if (o !== this.barrier && o !== this.art.root) o.position.y += ground(d.barrierX, o.position.z); });
     if (c.s.stats.named) this.showExit();
     c.root.add(this.group);
   }
@@ -203,6 +201,8 @@ export class Dragon {
     fx.slowMo(800);
     ui.flash('#ffd166', 400, 0.45);
     ui.say('dragon', 0);
+    this.art.speak();
+    fx.shake(0.4);
     // Cinematic: the camera drops low to face the eye.
     clock.tween(c.r.rig, { to: { dist: 170, lift: 70 }, ms: 900 });
     bus.emit('cinematic', 3400);
@@ -214,6 +214,7 @@ export class Dragon {
     clock.after(3400, () => {
       player.frozen = false;
       ui.say('dragon', 1);
+      this.art.speak();
       this.openGate();
       this.showExit();
     });
@@ -266,14 +267,8 @@ export class Dragon {
     const { player, s } = this.c;
     const near = (Math.abs(player.x - Z1.dragon!.barrierX) < DRAGON.eyeOpenRange && inCrater(player.x, player.y) && !aboveCave(player.x, player.y, player.h)) || s.stats.named > 0;
     this.open += ((near ? 1 : 0) - this.open) * Math.min(1, dt * 0.004);
-    this.lid.scale.y = DRAGON_R * 0.04 * (1 - this.open) + 0.01;
-    this.lid.position.y = DRAGON_R * (0.3 + 0.03 * this.open);
-    if (this.model) {
-      this.model.glow(0.15 + this.open * 1.2);
-      if (this.open > 0.7 && !this.awake) { this.awake = true; this.model.release(); }
-    }
-    this.eye.scale.y = DRAGON_R * 0.035 * (0.15 + 0.85 * this.open);
-    (this.barrier.material as THREE.MeshBasicMaterial).opacity = s.stats.named ? 0.12 : 0.22 + 0.14 * Math.sin(timeMs * 0.003);
+    this.art.update(dt, timeMs, this.open);
+    (this.barrier.material as THREE.MeshBasicMaterial).opacity = s.stats.named ? 0.07 : 0.16 + 0.07 * Math.sin(timeMs * 0.003);
     if (this.exit) {
       this.exit.rotation.y = timeMs * 0.001;
       this.exit.children[0].scale.x = this.exit.children[0].scale.z = 36 + 6 * Math.sin(timeMs * 0.004);

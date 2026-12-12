@@ -96,30 +96,3 @@ export function manaCrystal(): THREE.Group {
   g.add(halo);
   return g;
 }
-
-/** The Old Dragon: a huge sleeping silhouette with one eye that opens. */
-export function dragon(r: number): { root: THREE.Group; eye: THREE.Mesh; lid: THREE.Mesh; model?: Model } {
-  const g = new THREE.Group();
-  if (hasModel('dragon')) {
-    // Asleep: the death clip held on its last frame lies it down; waking releases it into its hover.
-    const model = new Model('dragon', r * 1.25, { tint: 0x3a4058, glow: 0xffb040, glowI: 1.2, roughness: 0.6 }).auto(false);
-    model.obj.rotation.y = -Math.PI / 2; // head toward the barrier (-x)
-    model.play('death', 4);
-    g.add(model.obj);
-    const hidden = (): THREE.Mesh => { const m = new THREE.Mesh(); m.visible = false; g.add(m); return m; };
-    return { root: g, eye: hidden(), lid: hidden(), model };
-  }
-  const dark = toon(0x1a1f2c);
-  const edge = toon(0x46536e);
-  part(g, GEO.sphere, dark, 0, 0.45 * r, 0, 0.85 * r, 0.5 * r, 0.6 * r);
-  part(g, GEO.sphere, dark, 0.65 * r, 0.2 * r, 0.45 * r, 0.5 * r, 0.22 * r, 0.25 * r);
-  const wing = part(g, GEO.cone4, dark, 0.1 * r, 0.85 * r, -0.1 * r, 0.6 * r, 0.7 * r, 0.25 * r);
-  wing.rotation.set(0.2, 0.3, -0.5);
-  part(g, GEO.sphere, dark, -0.75 * r, 0.25 * r, 0.15 * r, 0.42 * r, 0.24 * r, 0.26 * r);
-  part(g, GEO.sphere, dark, -1.1 * r, 0.2 * r, 0.2 * r, 0.32 * r, 0.18 * r, 0.22 * r);
-  for (let i = 0; i < 6; i++) part(g, GEO.cone, edge, (-0.5 + i * 0.2) * r, (0.92 - Math.abs(i - 2.5) * 0.04) * r, 0, 0.05 * r, 0.16 * r, 0.05 * r);
-  for (const sx of [-1, 1]) part(g, GEO.cone, edge, -1.15 * r, 0.42 * r, (0.2 + sx * 0.1) * r, 0.04 * r, 0.18 * r, 0.04 * r).rotation.z = 0.6;
-  const eye = part(g, GEO.sphere, glow(0xffd166, 2.4), -1.05 * r, 0.3 * r, 0.38 * r, 0.06 * r, 0.035 * r, 0.03 * r);
-  const lid = part(g, GEO.sphere, toon(0x46536e), -1.05 * r, 0.3 * r, 0.385 * r, 0.065 * r, 0.04 * r, 0.03 * r);
-  return { root: g, eye, lid };
-}

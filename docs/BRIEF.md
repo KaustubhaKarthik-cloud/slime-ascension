@@ -6,7 +6,7 @@
 
 A third-person 3D action game in the browser. You start as the weakest creature alive, a tiny slime in a sealed cave. You eat monsters to steal their powers, name creatures to build an army and a village, and evolve into a winged Demon Lord who swallows a whole army. A full run takes about 8 minutes; the Chapter Select jumps straight to any chapter.
 
-![The Sealed Cave](screenshots/3d-cave.png)
+![The Old Dragon in the Sealed Cave](screenshots/3d-cave-dragon.png)
 
 ## Team and roles
 
@@ -42,7 +42,7 @@ Each big thing in the game grows from a small one, and you play that growth inst
   - The camera, which pulls back as you grow.
   - Your followers.
   - The village: campfire, then camp, then village, then town.
-  - Who chases whom: enemies that hunted you start to flee.
+  - The size of your fights: one frog at the start, an army at the end.
 - **Leaving the cave is the turning point:** the dragon names you, the rock gate crumbles, and you walk out of the dark. The camera rises over the whole world above.
 - **The ending replays your own chain:** your first power, your first name and your total mana.
 
@@ -50,8 +50,8 @@ Each big thing in the game grows from a small one, and you play that growth inst
 |---|---|---|
 | Slime | The start | Tiny and fragile. A lizard is a threat. |
 | Named Slime | The Old Dragon names you | Chosen. Double jump. |
-| Demon Lord Seed | 800 lifetime mana | A hooded jelly figure with glowing eyes and wings. Flight. |
-| True Demon Lord | 30 souls from the army | Horn crown, great wings, gold core. Big Gulp. |
+| Demon Lord Seed | 800 lifetime mana | A young figure with pale blue hair, a black and gold coat, one arm of slime, and wings. Flight. |
+| True Demon Lord | 30 souls from the army | Long hair, fur collar, armoured shoulder, great wings. Big Gulp. |
 
 ## Gameplay and controls
 
@@ -92,7 +92,7 @@ Each big thing in the game grows from a small one, and you play that growth inst
 ## Development
 
 - **Stack:** Three.js (WebGL 2), TypeScript (strict) and Vite. No game engine.
-- **World:** one seamless 7.5 × 7.5 km heightfield generated from seeded noise. It holds:
+- **World:** one seamless heightfield, 7,500 × 7,500 world units, generated from seeded noise. It holds:
   - the crater cave with a real rock roof and stalactites, under a snow-capped mountain you can fly over
   - forest, highlands, a lake and the village
 - **Rendering:**
@@ -102,13 +102,10 @@ Each big thing in the game grows from a small one, and you play that growth inst
   - Chunked GPU instancing for thousands of trees, rocks and grass.
   - Quality setting with an automatic low-quality fallback.
 - **Characters:**
-  - The slime is our own procedural model: a jelly shader with wobble, clearcoat and squash and stretch.
-  - Monsters, the Demon Lord body, goblins, ogre and dragon are rigged CC0 models, restyled in-engine:
-    - dark tints
-    - a coloured fresnel rim glow per species
-    - glowing eyes, horns, a gold core and wings we attach to their bones
-    - hit, wind-up and weakened tint flashes
-  - Their animations (idle, run, attack, hit, death) are driven by game events.
+  - The slime, the cave frog and the flame wolves are built entirely in our own code.
+  - The Demon Lord, goblins, ogre, imps and soldiers are rigged models on one shared skeleton, recoloured and dressed in-engine, sharing one animation library.
+  - The Old Dragon is an AI-generated model; its breathing, eyes and head movement are added in code.
+  - Flying and landing poses are authored in code on top of the animations.
 - **Game feel:**
   - Trauma camera shake and hit-stop.
   - Damage numbers and particle bursts.
@@ -119,7 +116,7 @@ Each big thing in the game grows from a small one, and you play that growth inst
   - Content lives in data tables (enemies, zones, Voice lines, tuning).
 
 **Run:** `cd slime3d`, `npm install`, `npm run dev`.
-**Build:** `npm run build`, which outputs to `slime3d/dist/` and runs from any folder.
+**Build:** `npm run build`, which outputs to `slime3d/dist/`; serve that folder with any web server.
 
 ## External resources
 

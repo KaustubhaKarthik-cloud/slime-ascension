@@ -31,6 +31,23 @@ export class Naming {
     });
   }
 
+  /** Chapter select: the followers a full run would have named by now. */
+  grant(kinds: Array<'goblin' | 'ogre'>): void {
+    const { s, bus, player } = this.c;
+    for (const kind of kinds) {
+      const w = this.wild.find((x) => x.kind === kind);
+      if (!w) continue;
+      const have = s.followers.filter((f) => f.kind === kind).length;
+      const name = NAMES[kind][Math.min(have, NAMES[kind].length - 1)];
+      s.followers.push({ name, kind });
+      s.namedSpawns.push(w.key);
+      s.firstName ||= name;
+      this.wild.splice(this.wild.indexOf(w), 1);
+      this.group.remove(w.obj);
+      bus.emit('named', { name, kind, x: player.x - 40 + have * 30, y: player.y + 45 });
+    }
+  }
+
   /** For the compass. */
   nearest(x: number, y: number, kind: 'goblin' | 'ogre'): { x: number; y: number } | null {
     let best: Wild | null = null;

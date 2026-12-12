@@ -131,10 +131,19 @@ export class Skills {
     const combo = body ? (this.combo = (this.combo + 1) % 3) : 0;
     if (body) { body.punch = 1; body.punchSide = combo % 2 ? -1 : 1; } else player.gulpStretch(160);
     const dmg = body ? (combo === 2 ? b.damage * 2.4 : b.damage * 1.5) : b.damage;
+    const heavy = combo === 2;
+    let landed = false;
     this.cone(b.range + (body ? 14 : 0), 120, (e, a) => {
-      enemies.damage(e, dmg, a, b.knockback * (combo === 2 ? 1.8 : 1));
+      enemies.damage(e, dmg, a, b.knockback * (heavy ? 2.4 : 1.3));
       this.spark(e, 0xbfefff);
+      this.c.fx.ring(e.x, e.y, heavy ? 0xffd166 : 0xcfeaff, e.def.radius * (heavy ? 4 : 2.4), heavy ? 320 : 200, 2);
+      landed = true;
     });
+    // Impact: a short freeze and a jolt, once per swing however many it catches.
+    if (landed) {
+      this.c.fx.hitStop(heavy ? 90 : 45);
+      this.c.fx.shake(heavy ? 0.45 : 0.22);
+    }
   }
 
   private waterBlade(): void {

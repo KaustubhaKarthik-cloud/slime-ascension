@@ -10,7 +10,7 @@ import type { Bus } from '../core/bus';
 import type { Player } from './player';
 import type { Fx } from './fx';
 import { sfx } from '../systems/audio';
-import { ground, CRATER, aboveCave } from '../world/terrain';
+import { ground, CRATER, VILLAGE_C, aboveCave } from '../world/terrain';
 import type { Ui } from '../ui/ui';
 
 const inCrater = (x: number, y: number): boolean => x > CRATER.x && x < CRATER.x + CRATER.w && y > CRATER.y && y < CRATER.y + CRATER.h;
@@ -191,6 +191,17 @@ export class Enemies {
     const pr = p.radius;
     const s = dt / 1000;
     const b = this.zone.bounds;
+    // The battle for Dewdrop is between you and the army: wild beasts keep away from the village.
+    if (this.zone.id === 3) {
+      for (let i = this.list.length - 1; i >= 0; i--) {
+        const e = this.list[i];
+        if (e.wave || e.captured || e.dying > 0 || Math.hypot(e.x - VILLAGE_C.x, e.y - VILLAGE_C.y) > 750) continue;
+        e.active = false;
+        this.clock.kill(e);
+        this.group.remove(e.rig.root);
+        this.list.splice(i, 1);
+      }
+    }
     for (const e of this.list) {
       const root = e.rig.root;
       if (e.captured || e.dying > 0) {
@@ -230,6 +241,40 @@ export class Enemies {
         let d = want - e.rig.pivot.rotation.y;
         d = Math.atan2(Math.sin(d), Math.cos(d));
         e.rig.pivot.rotation.y += d * Math.min(1, dt * 0.012);
+      }
+    }
+    this.separate(pr);
+  }
+
+  /** Personal space: mobs push off each other and the player instead of piling into one blob. */
+  private separate(pr: number): void {
+    const p = this.player;
+    const live = this.list.filter((e) => e.active && !e.captured && e.dying === 0 && e.species !== 'stormEagle');
+    const nudge = (e: Enemy, dx: number, dy: number): void => {
+      if (inCrater(e.x + dx, e.y + dy) === e.crater) { e.x += dx; e.y += dy; }
+    };
+    for (let i = 0; i < live.length; i++) {
+      const a = live[i];
+      for (let j = i + 1; j < live.length; j++) {
+        const b = live[j];
+        let dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const min = (a.def.radius + b.def.radius) * 1.55;
+        if (Math.abs(dx) > min || Math.abs(dy) > min) continue;
+        let d = Math.hypot(dx, dy);
+        if (d >= min) continue;
+        if (d < 0.01) { dx = 1; d = 1; }
+        const push = ((min - d) / d) * 0.25;
+        nudge(a, -dx * push, -dy * push);
+        nudge(b, dx * push, dy * push);
+      }
+      const dx = a.x - p.x;
+      const dy = a.y - p.y;
+      const min = a.def.radius + pr;
+      const d = Math.hypot(dx, dy);
+      if (d > 0.01 && d < min && Math.abs(p.h - a.h) < a.rig.height) {
+        const push = ((min - d) / d) * 0.5;
+        nudge(a, dx * push, dy * push);
       }
     }
   }

@@ -110,7 +110,7 @@ function limb(parent: THREE.Object3D, to: V3, r1: number, r2: number, mat: THREE
   const len = end.length();
   const profile = Array.from({ length: 11 }, (_, i) => {
     const t = i / 10;
-    return new THREE.Vector2((r1 + (r2 - r1) * t) * (1 + bulge * Math.sin(Math.PI * t * 0.85)), len * t);
+    return new THREE.Vector2((r1 + (r2 - r1) * t) * (1 + bulge * Math.sin(Math.PI * t)), len * t);
   });
   const tube = paint(new THREE.LatheGeometry(profile, 14), fn);
   const q = new THREE.Quaternion().setFromUnitVectors(Y, end.clone().normalize());
@@ -477,7 +477,7 @@ export function flameWolf(r: number, leader: boolean): Rig {
   const girth = [0.14, 0.2, 0.23, 0.17, 0.08];
   for (let i = 0; i < 4; i++) {
     const to: V3 = [0, (0.14 - i * 0.07) * r, -0.3 * r];
-    limb(joint, to, girth[i] * r, girth[i + 1] * r, mat, fur(0));
+    limb(joint, to, girth[i] * r, girth[i + 1] * r, mat, fur(0), 0);
     tail.push(joint);
     joint = group(joint, to);
   }

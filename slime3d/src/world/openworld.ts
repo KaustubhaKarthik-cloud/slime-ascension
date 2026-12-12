@@ -200,6 +200,8 @@ export class OpenWorld {
   /** Procedural wilds: forests by noise, pines on the heights, rocks, grass, flowers. */
   private wilds(b: Batch, rng: () => number, density: number): void {
     const avoid = (x: number, z: number): boolean => {
+      // The steep rim fades into the sky: anything standing on it looks like it is floating.
+      if (Math.min(x, z, WORLD_SIZE - x, WORLD_SIZE - z) < 720) return true;
       if (Math.hypot(x - VILLAGE_C.x, z - VILLAGE_C.y) < 460) return true;
       if (Math.hypot(x - LAKE.x, z - LAKE.y) < LAKE.r + 60) return true;
       if (x > CRATER.x - 200 && x < CRATER.x + CRATER.w + 200 && z > CRATER.y - 200 && z < CRATER.y + CRATER.h + 200) return true;

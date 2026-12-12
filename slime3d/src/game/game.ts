@@ -20,6 +20,7 @@ import { Enemies } from './enemies';
 import { Skills } from './skills';
 import { Gulp } from './gulp';
 import { Naming, Followers } from './naming';
+import { Specials } from './specials';
 import { Village, villageTier } from './village';
 import { Evolution, Dragon, Waves, stageCamera } from './story';
 import { music } from '../systems/audio';
@@ -35,6 +36,11 @@ const REVEAL_MS = 6500;
 export class Game {
   readonly c: Ctx;
   readonly skills: Skills;
+  private readonly specials: Specials;
+  /** A soft column of light over the current objective, so you can see where to go. */
+  private readonly beacon = new THREE.Mesh(new THREE.CylinderGeometry(7, 11, 620, 14, 1, true).translate(0, 310, 0),
+    new THREE.MeshBasicMaterial({ color: new THREE.Color(0xffc93c).multiplyScalar(1.3), transparent: true, opacity: 0.22,
+      blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false, toneMapped: false }));
   readonly gulp: Gulp;
   readonly naming: Naming;
   readonly followers: Followers;
@@ -69,6 +75,8 @@ export class Game {
     for (const e of ALL_ENEMIES) if (!s.bossesDone.includes(e.species)) enemies.spawn(e.species, e.x, e.y);
 
     this.skills = new Skills(this.c);
+    this.specials = new Specials(this.c, this.skills.vfx);
+    root.add(this.specials.group, this.beacon);
     this.gulp = new Gulp(this.c);
     root.add(this.gulp.group);
     this.naming = new Naming(this.c);
@@ -147,6 +155,7 @@ export class Game {
     player.y = y;
     player.h = ground(x, y);
     player.sync();
+    if (n === 3) this.naming.grant(['goblin', 'goblin', 'goblin', 'ogre']);
     s.zone = (n - 1) as 1 | 2;
     this.nextChapter();
   }
@@ -297,6 +306,7 @@ export class Game {
       player.update(dt, ax.x, ax.y, cam.yaw, live && input.isDown('Space'),
         live && input.isDown('ControlLeft', 'ControlRight', 'KeyC'), live && input.isDown('ShiftLeft', 'ShiftRight'), t);
       c.enemies.update(dt, t);
+      this.specials.update(dt);
       this.skills.update(dt);
       this.followers.update(dt, t);
       this.gulp.update(t);
@@ -348,6 +358,8 @@ export class Game {
     if (this.started) {
       ui.updateHud(s, this.skills, this.objectives.text, villageTier(s));
       const tg = this.target();
+      this.beacon.visible = !!tg && player.canAct && Math.hypot(tg.x - player.x, tg.y - player.y) > 260;
+      if (tg) this.beacon.position.set(tg.x, ground(tg.x, tg.y), tg.y);
       if (tg) {
         const dx = tg.x - player.x;
         const dy = tg.y - player.y;

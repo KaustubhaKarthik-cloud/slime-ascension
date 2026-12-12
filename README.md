@@ -28,8 +28,8 @@ You start as the weakest monster alive: a tiny slime in a sealed cave. Gulp mons
 You need [Node.js](https://nodejs.org).
 
 ```bash
-git clone -b 3d https://github.com/Asdfyash1/slime-to-demon-lord.git
-cd slime-to-demon-lord/slime3d
+git clone https://github.com/Asdfyash1/Ascension-of-the-Slime.git
+cd Ascension-of-the-Slime/slime3d
 npm install
 npm run dev
 ```

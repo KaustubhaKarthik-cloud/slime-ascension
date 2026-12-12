@@ -34,6 +34,25 @@ function hut(r: number, lit: boolean, roof = 0xb58f4a): THREE.Group {
   win.rotation.y = 0.6;
   win.name = 'window';
   g.add(wall, rf, door, win);
+  // Timber frame, stone footing, a second eave, a door frame and a chimney.
+  const wood = toon(0x6b4428);
+  const part = (geo: THREE.BufferGeometry, mat: THREE.Material, x: number, y: number, z: number, sx: number, sy: number, sz: number): THREE.Mesh => {
+    const m = mesh(geo, mat, x, y, z);
+    m.scale.set(sx, sy, sz);
+    g.add(m);
+    return m;
+  };
+  for (let i = 0; i < 8; i++) {
+    const a = (i / 8) * Math.PI * 2 + 0.4;
+    part(GEO.box, wood, Math.sin(a) * r * 0.99, r * 0.5, Math.cos(a) * r * 0.99, r * 0.09, r * 1.0, r * 0.09).rotation.y = a;
+  }
+  part(GEO.cyl, toon(0x77727c), 0, r * 0.1, 0, r * 1.09, r * 0.2, r * 1.09);
+  part(GEO.cyl, wood, 0, r * 0.98, 0, r * 1.05, r * 0.09, r * 1.05);
+  part(GEO.cone, toon(roof - 0x161008), 0, r * 1.22, 0, r * 1.52, r * 0.52, r * 1.52);
+  part(GEO.cyl, wood, 0, r * 1.98, 0, r * 0.07, r * 0.3, r * 0.07);
+  for (const sx of [-1, 1]) part(GEO.box, wood, sx * r * 0.24, r * 0.34, r * 0.99, r * 0.08, r * 0.7, r * 0.1);
+  part(GEO.box, wood, 0, r * 0.69, r * 0.99, r * 0.58, r * 0.09, r * 0.1);
+  part(GEO.box, toon(0x8a7466), -r * 0.62, r * 1.55, -r * 0.3, r * 0.24, r * 0.75, r * 0.24);
   return g;
 }
 

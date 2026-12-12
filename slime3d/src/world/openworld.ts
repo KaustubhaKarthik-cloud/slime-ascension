@@ -49,7 +49,7 @@ class Batch {
 
 /** Grass that sways in the wind (vertex shader on the instanced blades; tips move, roots stay). */
 const WIND = { value: 0 };
-const GRASS_MAT = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1 });
+const GRASS_MAT = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 1, vertexColors: true, side: THREE.DoubleSide });
 GRASS_MAT.onBeforeCompile = (sh) => {
   sh.uniforms.uWind = WIND;
   sh.vertexShader = 'uniform float uWind;\n' + sh.vertexShader.replace('#include <begin_vertex>', `#include <begin_vertex>
@@ -63,22 +63,70 @@ GRASS_MAT.onBeforeCompile = (sh) => {
 
 // Shared refined geometries.
 const TRUNK = new THREE.CylinderGeometry(0.55, 1, 1, 8).translate(0, 0.5, 0);
-const BLOB = new THREE.IcosahedronGeometry(1, 1);
-const PINE = new THREE.ConeGeometry(1, 1, 9).translate(0, 0.5, 0);
-const ROCK = new THREE.DodecahedronGeometry(1, 1);
-const CRYSTAL = new THREE.OctahedronGeometry(1, 0);
-const BLADES = (() => {
-  // Three crossed grass blades.
-  const pos: number[] = [];
-  for (let i = 0; i < 3; i++) {
-    const a = (i / 3) * Math.PI;
-    const cx = Math.cos(a) * 0.35;
-    const cz = Math.sin(a) * 0.35;
-    pos.push(-cx, 0, -cz, cx, 0, cz, cx * 0.2, 1, cz * 0.2);
+/** A leafy canopy: a lumpy core with leaves poking out all round, so the outline is not a ball. */
+const BLOB = (() => {
+  const core = new THREE.IcosahedronGeometry(0.86, 1);
+  const cp = core.attributes.position;
+  const lump = (x: number, y: number, z: number): number => 1 + Math.sin(x * 5.1 + y * 3.3) * 0.1 + Math.sin(z * 4.7 - y * 2.9) * 0.1;
+  for (let i = 0; i < cp.count; i++) {
+    const k = lump(cp.getX(i), cp.getY(i), cp.getZ(i));
+    cp.setXYZ(i, cp.getX(i) * k, cp.getY(i) * k, cp.getZ(i) * k);
+  }
+  core.computeVertexNormals(); // non-indexed, so each face stays crisp
+  const pos = Array.from(cp.array);
+  const nor = Array.from(core.attributes.normal.array);
+  const n = new THREE.Vector3(), t = new THREE.Vector3(), u = new THREE.Vector3(), p = new THREE.Vector3();
+  for (let i = 0; i < 70; i++) {
+    // Leaves spread evenly over the sphere (golden-angle spiral).
+    const y = 1 - (i + 0.5) / 35;
+    const r = Math.sqrt(1 - y * y), a = i * 2.39996;
+    n.set(Math.cos(a) * r, y, Math.sin(a) * r);
+    t.set(-n.z, 0.35, n.x).normalize();
+    u.crossVectors(n, t).normalize();
+    p.copy(n).multiplyScalar(0.84);
+    const tip = p.clone().addScaledVector(n, 0.27).addScaledVector(u, 0.1);
+    const l = p.clone().addScaledVector(t, 0.19);
+    const rr = p.clone().addScaledVector(t, -0.19);
+    for (const v of [l, tip, rr, rr, tip, l]) pos.push(v.x, v.y, v.z);
+    const ln = n.clone().addScaledVector(u, -0.3).normalize();
+    for (let k = 0; k < 6; k++) nor.push(ln.x, ln.y, ln.z);
   }
   const g = new THREE.BufferGeometry();
   g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-  g.computeVertexNormals();
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  return g;
+})();
+const PINE = new THREE.ConeGeometry(1, 1, 9).translate(0, 0.5, 0);
+const ROCK = new THREE.DodecahedronGeometry(1, 1);
+const CRYSTAL = new THREE.OctahedronGeometry(1, 0);
+/** A tuft of seven bent, tapered blades: dark at the root, lighter at the tips. */
+const BLADES = (() => {
+  const pos: number[] = [], col: number[] = [], nor: number[] = [];
+  for (let i = 0; i < 7; i++) {
+    const a = i * 2.39996;
+    const lean = 0.25 + (i % 3) * 0.17;
+    const h = 0.62 + ((i * 5) % 7) * 0.065;
+    const w = 0.085;
+    const ox = Math.cos(a) * 0.16 * (i % 4), oz = Math.sin(a) * 0.16 * (i % 4);
+    const sx = -Math.sin(a) * w, sz = Math.cos(a) * w;
+    const at = (t: number): [number, number, number] => [ox + Math.cos(a) * lean * t * t, h * t * (1 - 0.12 * t), oz + Math.sin(a) * lean * t * t];
+    const m = at(0.55), tip = at(1);
+    const quad: Array<[number[], number]> = [
+      [[ox - sx, 0, oz - sz], 0], [[ox + sx, 0, oz + sz], 0], [[m[0] + sx * 0.65, m[1], m[2] + sz * 0.65], 0.55],
+      [[ox - sx, 0, oz - sz], 0], [[m[0] + sx * 0.65, m[1], m[2] + sz * 0.65], 0.55], [[m[0] - sx * 0.65, m[1], m[2] - sz * 0.65], 0.55],
+      [[m[0] - sx * 0.65, m[1], m[2] - sz * 0.65], 0.55], [[m[0] + sx * 0.65, m[1], m[2] + sz * 0.65], 0.55], [tip, 1],
+    ];
+    for (const [v, t] of quad) {
+      pos.push(v[0], v[1], v[2]);
+      const k = 0.55 + t * 0.85;
+      col.push(k, k, k * 0.9);
+      nor.push(0, 1, 0); // lit like the ground it grows from
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
   return g;
 })();
 
@@ -446,6 +494,18 @@ export class OpenWorld {
     const stone = new THREE.Mesh(fg, new THREE.MeshStandardMaterial({ color: 0x6e6a68, roughness: 0.95, flatShading: true, side: THREE.DoubleSide }));
     stone.castShadow = true;
     m.add(stone);
+
+    // Boulders bank up around the gate's cut, so the mouth is a cave in a hillside, not a slab.
+    for (let i = 0; i < 90; i++) {
+      const x = GATE.x - 190 + rng() * 380;
+      const lo = Math.max(ground(x, z0), caveRoof(x, z0));
+      const hi = roofTop(x, z0);
+      if (hi - lo < 12) continue;
+      const t = rng();
+      const s = 16 + rng() * 26;
+      // Keep the opening itself clear: rocks sit above it, spilling a little over the lip.
+      b.add('rock', ROCK, toon(0xffffff, 0, 1, 0.92), x, lo + 14 + t * (hi - lo - 14), z0 - rng() * 14, s, s * (0.6 + rng() * 0.6), s * 0.75, rng() * 6, rng() < 0.5 ? 0x6e6a68 : 0x85807a, true, rng() - 0.5, rng() - 0.5);
+    }
 
     // Pines on the gentle lower slopes, boulders higher up (no colliders: the cave is underneath).
     for (let i = 0; i < 260; i++) {

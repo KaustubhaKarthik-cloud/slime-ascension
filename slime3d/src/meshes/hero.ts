@@ -107,6 +107,8 @@ export class AnimeHero {
   private flap = 0;
   private readonly wings: THREE.Mesh[] = [];
   private readonly coatTails: THREE.Mesh[] = [];
+  private readonly scarfTails: THREE.Mesh[] = [];
+  private head: THREE.Object3D | undefined;
   private readonly wingBase: THREE.Vector3[] = [];
   private readonly pos = new THREE.Vector3();
   private readonly lastPos = new THREE.Vector3();
@@ -167,15 +169,26 @@ export class AnimeHero {
     const cowl = new THREE.Mesh(cowlG, scarfMat);
     cowl.castShadow = true;
     m.attach('neck_01', cowl, new THREE.Vector3(0, H * 0.815, H * 0.002));
-    // Two tails falling over the chest, the longer one torn.
-    for (const [x, len, rz] of [[0.022, 0.2, 0.1], [0.045, 0.14, 0.22]] as const) {
-      const g = new THREE.PlaneGeometry(H * 0.022, H * len, 1, 6).translate(0, -H * len / 2, 0);
+    // Two thick cloth tails over the chest, tapering to torn ends; they sway as he moves.
+    for (const [x, len, rz] of [[0.018, 0.23, 0.07], [0.052, 0.16, 0.24]] as const) {
+      const L = H * len;
+      const g = new THREE.BoxGeometry(H * 0.036, L, H * 0.007, 3, 10, 1).translate(0, -L / 2, 0);
       const gp = g.attributes.position;
-      for (let i = 0; i < gp.count; i++) gp.setZ(i, Math.sin(gp.getY(i) / H * 20) * H * 0.004);
+      for (let i = 0; i < gp.count; i++) {
+        const t = -gp.getY(i) / L;
+        const torn = t > 0.96 ? Math.abs(Math.sin(gp.getX(i) * 9)) * H * 0.02 : 0;
+        gp.setX(i, gp.getX(i) * (0.75 + 0.45 * t));
+        gp.setY(i, gp.getY(i) + torn);
+        gp.setZ(i, gp.getZ(i) + Math.sin(t * 7) * H * 0.007 + t * H * 0.012);
+      }
       g.computeVertexNormals();
       const t = new THREE.Mesh(g, scarfMat);
-      t.rotation.set(-0.12, 0, rz);
-      m.attach('spine_03', t, new THREE.Vector3(H * x, H * 0.8, H * 0.068));
+      t.castShadow = true;
+      const hang = new THREE.Group(); // attach() poses the holder; the sway turns the cloth
+      hang.add(t);
+      hang.rotation.set(-0.12, 0, rz);
+      m.attach('spine_03', hang, new THREE.Vector3(H * x, H * 0.8, H * 0.07));
+      this.scarfTails.push(t);
     }
     // Long coat tails from the waist (the design's long black coat), gold hem.
     const coatMat = new THREE.MeshStandardMaterial({ color: 0x141419, roughness: 0.7, side: THREE.DoubleSide });
@@ -352,6 +365,12 @@ export class AnimeHero {
     }
     // Coat tails trail behind with speed and sway with the stride.
     for (const t of this.coatTails) t.rotation.x = -Math.min(0.5, v * 0.001 + (air === 'fly' ? 0.4 : air === 'jump' ? 0.2 : 0)) * (1 - soar * 0.75) + Math.sin(timeMs * 0.004) * 0.02;
+    this.scarfTails.forEach((t, i) => {
+      t.rotation.x = -Math.min(0.7, v * 0.0022 * (1 - soar)) - Math.sin(timeMs * 0.005 + i * 1.7) * (0.04 + Math.min(0.14, v * 0.0004));
+    });
+    // A slightly larger head reads as drawn, not photographed.
+    this.head ??= m.obj.getObjectByName('Head');
+    this.head?.scale.setScalar(1.09);
     this.root.scale.set(1, this.form, 1);
   }
 

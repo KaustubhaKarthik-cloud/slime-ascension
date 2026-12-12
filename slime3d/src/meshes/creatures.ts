@@ -50,6 +50,7 @@ export function ogre(named: boolean): THREE.Group {
       const sk = o as THREE.SkinnedMesh;
       if (sk.isSkinnedMesh && /Orc_Male_Body/.test(sk.name)) jellyArm(sk, sk.material as THREE.MeshStandardMaterial, true, false);
     });
+    m.obj.scale.set(1.4, 1, 1.35); // hulking, not just tall
     g.add(m.auto().obj);
     return g;
   }

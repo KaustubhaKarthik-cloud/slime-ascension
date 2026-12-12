@@ -78,7 +78,11 @@ export async function preloadModels(onProgress: (k: number) => void): Promise<vo
     const m = cache.get(k);
     if (!m) continue;
     const ratio = humanY > 0 ? pelvisY(k) / humanY : 1;
-    m.clips = k === 'heroBody' || Math.abs(ratio - 1) < 0.02 ? ual : ual.map((c) => retarget(c, ratio));
+    const fitted = k === 'heroBody' || Math.abs(ratio - 1) < 0.02 ? ual : ual.map((c) => retarget(c, ratio));
+    // Smaller bodies lack some finger bones: drop those tracks rather than warn about each.
+    const has = new Set<string>();
+    m.scene.traverse((o) => has.add(o.name));
+    m.clips = fitted.map((c) => new THREE.AnimationClip(c.name, c.duration, c.tracks.filter((t) => has.has(t.name.slice(0, t.name.lastIndexOf('.'))))));
   }
 }
 

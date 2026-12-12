@@ -168,3 +168,4 @@ The game concept, design decisions, art direction and asset choices were made by
 ![The Demon Lord in flight](screenshots/3d-demonlord.png)
 ![A boss attack, warned on the ground](screenshots/3d-boss.png)
 ![Dusk: defending Dewdrop](screenshots/3d-dusk.png)
+![The awakening](screenshots/3d-awakening.png)

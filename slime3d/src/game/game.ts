@@ -142,6 +142,7 @@ export class Game {
     s.stage = stage;
     player.setStage(stage);
     Object.assign(c.r.rig, STAGE_CAMERA[stage]);
+    this.village.refresh(); // chapter III starts with Dewdrop standing
     player.x = x;
     player.y = y;
     player.h = ground(x, y);

@@ -84,7 +84,8 @@ const BLADES = (() => {
 
 const LOOK = {
   day: { sunEl: 24, sunAz: 125, sunColor: 0xffd3a0, sunI: 2.3, hemiSky: 0x9aaedc, hemiGround: 0x3a2c1e, hemiI: 0.75, fog: 0x96a4c0, turb: 7, ray: 1.8, exp: 0.52 },
-  dusk: { sunEl: 3, sunAz: 245, sunColor: 0xff5a30, sunI: 1.7, hemiSky: 0x6a3a6a, hemiGround: 0x2a1022, hemiI: 0.5, fog: 0x4a2238, turb: 10, ray: 3.2, exp: 0.42 },
+  // A golden-red sunset that still reads: the sun stays high enough to light the ground.
+  dusk: { sunEl: 14, sunAz: 245, sunColor: 0xff8a52, sunI: 2.7, hemiSky: 0xc48ab8, hemiGround: 0x6a4650, hemiI: 1.25, fog: 0x9a5a68, turb: 10, ray: 3.2, exp: 0.56 },
 };
 
 /** The whole open world: terrain, sky, light, decor, water, colliders, the crater gate. */
@@ -556,7 +557,7 @@ export class OpenWorld {
       this.env?.dispose();
       this.env = this.pmrem.fromScene(this.envScene);
       this.scene.environment = this.env.texture;
-      this.base.envI = L(0.14, 0.08); // the sky PMREM holds an HDR sun disc: keep IBL subtle
+      this.base.envI = L(0.14, 0.16); // the sky PMREM holds an HDR sun disc: keep IBL subtle
     }
     const B = this.base;
     B.sunI = this.sun.intensity;

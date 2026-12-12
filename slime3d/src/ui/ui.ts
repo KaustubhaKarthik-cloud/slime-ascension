@@ -111,7 +111,7 @@ export class Ui {
   }
 
   showHud(on: boolean): void { this.hud.style.display = on ? '' : 'none'; }
-  setDusk(k: number): void { this.vignette.style.opacity = `${0.35 + 0.4 * k}`; }
+  setDusk(k: number): void { this.vignette.style.opacity = `${0.35 + 0.1 * k}`; }
 
   /** Full-screen colour flash. reduce-flash: alpha capped, never more than ~3/s by design. */
   flash(color: string, ms = 250, alpha = 0.55): void {

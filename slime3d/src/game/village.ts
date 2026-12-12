@@ -212,7 +212,7 @@ export class Village {
 
   get currentTier(): number { return this.tier; }
 
-  private refresh(): void {
+  refresh(): void {
     const t = villageTier(this.c.s);
     if (t <= this.tier) return;
     const from = this.tier;

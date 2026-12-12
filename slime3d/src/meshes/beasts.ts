@@ -60,7 +60,7 @@ function paint(geo: THREE.BufferGeometry, fn: Paint): THREE.BufferGeometry {
 function loft(sections: Array<[number, number, number, number]>, k: number): THREE.BufferGeometry {
   const curve = new THREE.CatmullRomCurve3(sections.map(([z, y]) => new THREE.Vector3(0, y * k, z * k)));
   const radii = new THREE.CatmullRomCurve3(sections.map(([, , rx, ry], i) => new THREE.Vector3(rx * k, ry * k, i)));
-  const NS = sections.length * 6, NA = 24;
+  const NS = sections.length * 10, NA = 40;
   const pos: number[] = [], idx: number[] = [];
   const c = new THREE.Vector3(), r = new THREE.Vector3();
   for (let i = 0; i <= NS; i++) {
@@ -77,7 +77,7 @@ function loft(sections: Array<[number, number, number, number]>, k: number): THR
   for (let i = 0; i < NS; i++) {
     for (let j = 0; j < NA; j++) {
       const a = i * (NA + 1) + j, b = a + NA + 1;
-      idx.push(a, a + 1, b, b, a + 1, b + 1);
+      idx.push(a, b, a + 1, b, b + 1, a + 1); // wound so the faces point outward
     }
   }
   const g = new THREE.BufferGeometry();
@@ -375,14 +375,14 @@ export function flameWolf(r: number, leader: boolean): Rig {
   const mat = skin(0.9, 0xff6a14, leader ? 0.24 : 0.16);
   const run = group(R.pivot);
 
-  const coat = new THREE.Color(leader ? 0x17121a : 0x2b2226), chest = new THREE.Color(leader ? 0x45131a : 0x6b2c1c), saddle = new THREE.Color(0x0d0a0c), muzzle = new THREE.Color(0x120d0e);
+  const coat = new THREE.Color(leader ? 0x3a3040 : 0x5c4a4c), chest = new THREE.Color(leader ? 0x7a2a30 : 0xa04a2c), saddle = new THREE.Color(0x231a20), muzzle = new THREE.Color(0x120d0e);
   const fur = (lowAt: number): Paint => (x, y, z, c) => {
     const n = noise(x / r * 5, y / r * 9, z / r * 3.2);
     c.copy(coat).multiplyScalar(0.8 + n * 0.55);
     c.lerp(chest, THREE.MathUtils.smoothstep(lowAt - y / r, -0.05, 0.3));
     c.lerp(saddle, THREE.MathUtils.smoothstep(y / r - lowAt, 0.34, 0.6) * 0.8);
     // Molten cracks along the flanks.
-    const crack = 1 - Math.abs(noise(x / r * 6.5 + 7, y / r * 6.5, z / r * 6.5) * 2 - 1);
+    const crack = 1 - Math.abs(noise(x / r * 4.6 + 7, y / r * 4.6, z / r * 4.6) * 2 - 1);
     const patch = noise(x / r * 1.7, y / r * 1.7 + 4, z / r * 1.7);
     return crack > 0.95 && patch > 0.55 ? (crack - 0.95) * (leader ? 16 : 10) : 0;
   };
@@ -411,7 +411,7 @@ export function flameWolf(r: number, leader: boolean): Rig {
     // Glowing eyes under a heavy brow.
     const eye = add(head, GEO.sphere, lit(leader ? 0xffe27a : 0xffa01e, 2.6), [s * 0.22 * r, 0.09 * r, 0.26 * r], [0.085 * r, 0.045 * r, 0.05 * r]);
     eye.rotation.set(0, s * 0.5, s * 0.35);
-    add(head, GEO.box, solid(0x100c0d, 0.9), [s * 0.22 * r, 0.17 * r, 0.25 * r], [0.24 * r, 0.07 * r, 0.16 * r]).rotation.set(0, s * 0.45, s * 0.4);
+    add(head, GEO.sphere, solid(0x1c1418, 0.9), [s * 0.21 * r, 0.14 * r, 0.22 * r], [0.13 * r, 0.04 * r, 0.09 * r]).rotation.set(0, s * 0.45, s * 0.4);
     // Tall ears.
     const ear = group(head, [s * 0.21 * r, 0.24 * r, -0.06 * r]);
     ear.rotation.set(-0.3, 0, -s * 0.32);

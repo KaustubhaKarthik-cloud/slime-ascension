@@ -122,6 +122,11 @@ export function caveRoof(x: number, z: number): number {
   return 215 + 95 * dome + (fbm(x * 0.006 + 11, z * 0.006 + 4, 3) - 0.5) * 70;
 }
 
+/** Inside the crater's footprint (the Sealed Cave's floor area). */
+export function inCrater(x: number, z: number): boolean {
+  return x > CRATER.x && x < CRATER.x + CRATER.w && z > CRATER.y && z < CRATER.y + CRATER.h;
+}
+
 /**
  * Standing on top of the Sealed Cave (flew over the crater) rather than inside it. The roof is
  * a floor from above and a ceiling from below, so everything that means "in the cave" must ask.

@@ -6,7 +6,7 @@ import type { Species } from '../data/enemies';
 import type { RunState } from '../systems/state';
 import type { ZoneDef } from '../data/zones';
 import type { Collider } from '../world/openworld';
-import { ground, CRATER, caveRoof, aboveCave } from '../world/terrain';
+import { ground, caveRoof, aboveCave, inCrater } from '../world/terrain';
 import type { Clock } from '../core/clock';
 import type { Bus } from '../core/bus';
 import { PLAYER_AT, type Fx } from './fx';
@@ -221,8 +221,10 @@ export class Player {
         y = c.y + (oy / d) * min;
       }
     }
-    // The dragon's barrier only exists inside the crater.
-    if (y > CRATER.y && y < CRATER.y + CRATER.h && x + r > this.barrierX - 7 && !aboveCave(this.x, this.y, this.h)) x = this.barrierX - 7 - r;
+    // The dragon's barrier: a wall across the inside of the crater. It only stops you crossing it
+    // from the cave side (never the lake or mountains in the same latitude, nor the roof above).
+    const wall = this.barrierX - 7 - r;
+    if (x > wall && this.x <= wall + 0.5 && inCrater(this.x, this.y) && !aboveCave(this.x, this.y, this.h)) x = wall;
     const b = this.zone.bounds;
     this.x = Math.max(b.x + r, Math.min(b.x + b.w - r, x));
     this.y = Math.max(b.y + r, Math.min(b.y + b.h - r, y));

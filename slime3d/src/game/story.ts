@@ -10,7 +10,7 @@ import type { Ctx } from './ctx';
 import { firstTime } from '../systems/state';
 import { stageTitle } from '../ui/ui';
 import { sfx } from '../systems/audio';
-import { ground, CRATER, aboveCave } from '../world/terrain';
+import { ground, CRATER, aboveCave, inCrater } from '../world/terrain';
 import { CHAPTERS } from '../data/world';
 
 const Z1 = CHAPTERS[1];
@@ -221,7 +221,7 @@ export class Dragon {
 
   private near(): boolean {
     const { player } = this.c;
-    return player.x > Z1.dragon!.barrierX - DRAGON.interactRange && player.y > CRATER.y && player.y < CRATER.y + CRATER.h
+    return player.x > Z1.dragon!.barrierX - DRAGON.interactRange && inCrater(player.x, player.y)
       && !aboveCave(player.x, player.y, player.h);
   }
 
@@ -264,7 +264,7 @@ export class Dragon {
 
   update(dt: number, timeMs: number): void {
     const { player, s } = this.c;
-    const near = (Math.abs(player.x - Z1.dragon!.barrierX) < DRAGON.eyeOpenRange && player.y > CRATER.y && !aboveCave(player.x, player.y, player.h)) || s.stats.named > 0;
+    const near = (Math.abs(player.x - Z1.dragon!.barrierX) < DRAGON.eyeOpenRange && inCrater(player.x, player.y) && !aboveCave(player.x, player.y, player.h)) || s.stats.named > 0;
     this.open += ((near ? 1 : 0) - this.open) * Math.min(1, dt * 0.004);
     this.lid.scale.y = DRAGON_R * 0.04 * (1 - this.open) + 0.01;
     this.lid.position.y = DRAGON_R * (0.3 + 0.03 * this.open);

@@ -9,7 +9,7 @@ import type { CameraRig } from '../core/camera';
 import { STAGE_CAMERA, type Renderer } from '../render/renderer';
 import { OpenWorld } from '../world/openworld';
 import { tickModels } from '../render/models';
-import { ground, caveDepthAt, aboveCave, VILLAGE_C, CRATER } from '../world/terrain';
+import { ground, caveDepthAt, aboveCave, inCrater, VILLAGE_C } from '../world/terrain';
 import type { Ui } from '../ui/ui';
 import { firstTime, type RunState } from '../systems/state';
 import { Objectives } from '../systems/objectives';
@@ -218,7 +218,7 @@ export class Game {
       if (e.species === 'flameWolf' && firstTime(s, 'seeWolf')) ui.say('zone2_intro', 2);
     }
     const d = CHAPTERS[1].dragon!;
-    if (player.x > d.barrierX - 250 && player.y > CRATER.y && !aboveCave(player.x, player.y, player.h) && firstTime(s, 'nearDragon')) ui.say('zone1_intro', 3);
+    if (player.x > d.barrierX - 250 && inCrater(player.x, player.y) && !aboveCave(player.x, player.y, player.h) && firstTime(s, 'nearDragon')) ui.say('zone1_intro', 3);
     const h = zone.highlands;
     if (h && player.x > h.x && player.y < h.y + h.h && firstTime(s, 'highlands')) ui.say('zone2_intro', 3);
     if (zone.id === 2 && s.stats.goblins >= 3 && firstTime(s, 'partB')) ui.say('zone2_partB');

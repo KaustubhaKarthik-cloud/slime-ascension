@@ -140,6 +140,9 @@ export class Dragon {
   private busy = false;
   private open = 0;
 
+  /** Where the dragon's body sits (for cinematic shots). */
+  get focus(): THREE.Vector3 { return this.art.root.position; }
+
   constructor(private c: Ctx) {
     const d = Z1.dragon!;
     // Head toward where the slime wakes up, turned a little so you see it three-quarters on.

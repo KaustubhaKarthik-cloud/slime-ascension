@@ -12,6 +12,8 @@ interface Wild { key: string; kind: 'goblin' | 'ogre'; x: number; y: number; obj
 
 const build = (kind: 'goblin' | 'ogre', named: boolean): THREE.Group => (kind === 'ogre' ? ogre(named) : goblin(named));
 const height = (kind: 'goblin' | 'ogre'): number => (kind === 'ogre' ? OGRE_R : GOBLIN_R) * 2.2;
+/** Followers are drawn a little under full size so they never wall off the screen. */
+const FOLLOWER_SCALE = 0.72;
 
 /** Wild goblins and ogres stand neutral. Q near one spends mana to name it: it evolves and follows. */
 export class Naming {
@@ -147,6 +149,7 @@ export class Followers {
   private add(info: FollowerInfo, x: number, y: number): void {
     const obj = build(info.kind, true);
     obj.position.set(x, ground(x, y), y);
+    obj.scale.setScalar(FOLLOWER_SCALE);
     this.group.add(obj);
     this.list.push({ info, obj, x, y, fireT: this.c.fx.rand() * 600, hop: 0, phase: this.list.length });
   }
@@ -158,15 +161,22 @@ export class Followers {
   update(dt: number, timeMs: number): void {
     const { player, enemies, s } = this.c;
     const n = this.list.length;
+    const cam = this.c.r.camera.position;
+    const ahead = Math.hypot(player.x - cam.x, player.y - cam.z) || 1;
+    const fx = (player.x - cam.x) / ahead;
+    const fz = (player.y - cam.z) / ahead;
     const mult = s.stage >= 3 ? FOLLOWERS.seedStageDamageMultiplier : 1;
     for (let i = 0; i < n; i++) {
       const f = this.list[i];
       const stats = FOLLOWERS[f.info.kind];
       let moving = false;
       if (!this.frozen) {
-        const a = player.facing + Math.PI + (i - (n - 1) / 2) * 0.75;
-        const tx = player.x + Math.cos(a) * stats.followDistance;
-        const ty = player.y + Math.sin(a) * stats.followDistance;
+        // Flank in pairs, left and right, a little further out each pair; the back stays clear.
+        const pair = Math.floor(i / 2);
+        const a = player.facing + (i % 2 ? -1 : 1) * (1.45 + pair * 0.3);
+        const out = stats.followDistance * (1 + pair * 0.28);
+        const tx = player.x + Math.cos(a) * out;
+        const ty = player.y + Math.sin(a) * out;
         const k = Math.min(1, dt * 0.006);
         const dx = (tx - f.x) * k;
         const dy = (ty - f.y) * k;
@@ -189,10 +199,14 @@ export class Followers {
       }
       const run = moving ? Math.abs(Math.sin(timeMs * 0.018 + f.phase)) * 4 : 0;
       f.obj.position.set(f.x, ground(f.x, f.y) + f.hop * 16 + run, f.y);
+      // Hide one that has drifted into the line of sight close to the camera.
+      const depth = (f.x - cam.x) * fx + (f.y - cam.z) * fz;
+      const side = Math.abs((f.x - cam.x) * fz - (f.y - cam.z) * fx);
+      f.obj.visible = !(depth > -20 && depth < ahead * 0.8 && side < 55);
     }
   }
 
   drawLabels(): void {
-    for (const f of this.list) this.c.ui.name(f.info.name, f.x, height(f.info.kind) + 10 + f.hop * 16, f.y);
+    for (const f of this.list) if (f.obj.visible) this.c.ui.name(f.info.name, f.x, height(f.info.kind) * FOLLOWER_SCALE + 10 + f.hop * 16, f.y);
   }
 }

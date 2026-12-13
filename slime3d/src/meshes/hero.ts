@@ -2,7 +2,8 @@ import * as THREE from 'three';
 import { Poser, mixDirs, HOVER, SOAR, LANDING } from './pose';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { Model, hasModel, sourceOf, roomyBounds, shareSkeleton, type ModelKey } from '../render/models';
-import { BAT, BAT_TIPS, type Air } from './humanoid';
+import { type Air } from './humanoid';
+import { clothTail, coatTail, furCollar, hairLocks, sash, scarf, wing } from './heroGear';
 
 const JELLY_BONES = /^(upperarm|lowerarm|hand|index|middle|ring|pinky|thumb)_.*l$/;
 /** Body skin under the clothes: hidden so it never pokes through the outfit. */
@@ -38,11 +39,11 @@ export function jellyArm(mesh: THREE.SkinnedMesh, mat: THREE.MeshStandardMateria
       .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\n if (vCover > 0.5) discard;')
       .replace('#include <map_fragment>', `#include <map_fragment>
         float jk = smoothstep(0.35, 0.75, vJelly);
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.18, 0.42, 0.78), jk);`)
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix(roughnessFactor, 0.12, jk);')
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.07, 0.22, 0.42), jk);`)
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n roughnessFactor = mix(roughnessFactor, 0.08, jk);')
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
         float jr = pow(max(0.0001, 1.0 - abs(dot(normalize(normal + vec3(1e-5)), normalize(vViewPosition + vec3(1e-5))))), 2.0);
-        totalEmissiveRadiance += jk * (vec3(0.04, 0.16, 0.36) + vec3(0.45, 0.8, 1.0) * jr * 1.1);`);
+        totalEmissiveRadiance += jk * (vec3(0.01, 0.06, 0.14) + vec3(0.45, 0.8, 1.0) * jr * 0.85);`);
   };
   mat.customProgramCacheKey = () => `jellyArm${hideCovered}${jelly}`;
 }
@@ -85,14 +86,32 @@ export function wearOn(model: Model, key: ModelKey, map?: THREE.Texture, only?: 
 
 const LAND_MS = 800;
 
+/** Add a blue fresnel edge to every material of the hero, on top of whatever shader it has. */
+function rimLight(root: THREE.Object3D): void {
+  const done = new Set<THREE.Material>();
+  root.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh || /^Eye/.test(mesh.name)) return;
+    const m = mesh.material as THREE.MeshStandardMaterial;
+    if (!m.isMeshStandardMaterial || done.has(m)) return;
+    done.add(m);
+    const before = m.onBeforeCompile;
+    const key = m.customProgramCacheKey();
+    m.onBeforeCompile = (sh, renderer) => {
+      before.call(m, sh, renderer);
+      sh.fragmentShader = sh.fragmentShader.replace('#include <lights_fragment_begin>',
+        'totalEmissiveRadiance += vec3(0.12, 0.27, 0.72) * pow(max(0.0001, 1.0 - abs(dot(normal, normalize(vViewPosition + vec3(1e-5))))), 2.6);\n#include <lights_fragment_begin>');
+    };
+    m.customProgramCacheKey = () => key + 'heroRim';
+  });
+}
+
 /**
  * The Demon Lord from the team's design sheet, on a CC0 Quaternius base body (normal human
  * proportions) animated with the Universal Animation Library. Stage 3 is the awakened boy;
  * stage 4 adds the full coat, fur collar and great wings.
  */
 export class AnimeHero {
-  /** Stage 3: one clean swept parted style. Stage 4: long Demon Lord hair over it. */
-  static hair: Record<3 | 4, ModelKey[]> = { 3: ['hairParted'], 4: ['hairParted', 'hairLong'] };
   readonly root = new THREE.Group();
   readonly inner = new THREE.Group();
   readonly height: number;
@@ -110,6 +129,7 @@ export class AnimeHero {
   private readonly scarfTails: THREE.Mesh[] = [];
   private head: THREE.Object3D | undefined;
   private readonly wingBase: THREE.Vector3[] = [];
+  private wingSpan = 1;
   private readonly pos = new THREE.Vector3();
   private readonly lastPos = new THREE.Vector3();
   private readonly pos2 = new THREE.Vector3();
@@ -141,128 +161,90 @@ export class AnimeHero {
     const m = this.model;
     this.root.add(m.obj);
     this.poser = new Poser(m.obj);
+    m.obj.traverse((o) => {
+      const face = o as THREE.SkinnedMesh;
+      if (!face.isSkinnedMesh) return;
+      const mat = face.material as THREE.MeshStandardMaterial;
+      if (face.name === 'Eyebrows') { mat.map = null; mat.normalMap = null; mat.color.set(0x646a80); } // white brows read as an old man
+      if (/superhero/i.test(face.name)) { mat.normalScale.set(0.2, 0.2); mat.roughness = 0.75; mat.emissive.set(0x2c2220); mat.emissiveMap = mat.map; } // flatter, drawn-looking shading
+    });
     this.inner.position.y = this.height * 0.62;
     this.root.add(this.inner);
-    for (const k of (globalThis as { heroHair?: ModelKey[] }).heroHair ?? AnimeHero.hair[stage]) this.addHair(k);
+    this.addHair(stage === 4 ? 0.056 : 0.046);
     const H = this.height;
     const big = stage === 4;
-    const outfit: ModelKey[] = ['fitBody', 'fitArms', 'fitLegs', 'fitBoots', 'fitBelts', 'fitBracer'];
-    if (big) outfit.push('fitPauldron');
-    for (const k of outfit) this.wear(k);
+    for (const k of ['fitBody', 'fitArms', 'fitLegs', 'fitBoots', 'fitBelts', 'fitBracer'] as const) this.wear(k);
     m.obj.traverse((o) => {
       const sk = o as THREE.SkinnedMesh;
       if (sk.isSkinnedMesh && /superhero|fitArms|fitBracer/i.test(sk.name)) jellyArm(sk, sk.material as THREE.MeshStandardMaterial, /superhero/i.test(sk.name));
     });
-    // Cream scarf: a soft roll round the neck and one tail down the chest.
-    const scarfMat = new THREE.MeshStandardMaterial({ color: 0xefe4c8, roughness: 0.9, emissive: 0x2a251c });
-    scarfMat.side = THREE.DoubleSide;
-    // Wrapped cowl: a flared, wrinkled band hugging the neck.
-    const cowlG = new THREE.CylinderGeometry(H * 0.036, H * 0.058, H * 0.05, 28, 3, true);
-    const cp = cowlG.attributes.position;
-    for (let i = 0; i < cp.count; i++) {
-      const a = Math.atan2(cp.getX(i), cp.getZ(i));
-      const k = 1 + Math.sin(a * 7 + cp.getY(i) * 3) * 0.06 + Math.sin(a * 3) * 0.03;
-      cp.setX(i, cp.getX(i) * k);
-      cp.setZ(i, cp.getZ(i) * k + H * 0.004);
-    }
-    cowlG.computeVertexNormals();
-    const cowl = new THREE.Mesh(cowlG, scarfMat);
-    cowl.castShadow = true;
-    m.attach('neck_01', cowl, new THREE.Vector3(0, H * 0.815, H * 0.002));
-    // Two thick cloth tails over the chest, tapering to torn ends; they sway as he moves.
-    for (const [x, len, rz] of [[0.018, 0.23, 0.07], [0.052, 0.16, 0.24]] as const) {
-      const L = H * len;
-      const g = new THREE.BoxGeometry(H * 0.036, L, H * 0.007, 3, 10, 1).translate(0, -L / 2, 0);
-      const gp = g.attributes.position;
-      for (let i = 0; i < gp.count; i++) {
-        const t = -gp.getY(i) / L;
-        const torn = t > 0.96 ? Math.abs(Math.sin(gp.getX(i) * 9)) * H * 0.02 : 0;
-        gp.setX(i, gp.getX(i) * (0.75 + 0.45 * t));
-        gp.setY(i, gp.getY(i) + torn);
-        gp.setZ(i, gp.getZ(i) + Math.sin(t * 7) * H * 0.007 + t * H * 0.012);
-      }
-      g.computeVertexNormals();
-      const t = new THREE.Mesh(g, scarfMat);
-      t.castShadow = true;
+    // Knotted cream scarf, one torn tail thrown across the chest; sash and tails on the hip.
+    m.attach('neck_01', scarf(H), new THREE.Vector3(0, H * 0.832, -H * 0.002));
+    m.attach('pelvis', sash(H), new THREE.Vector3(0, H * 0.572, H * 0.002));
+    const tail = (bone: string, at: THREE.Vector3, len: number, top: number, bottom: number, rz: number, seed: number): void => {
+      const t = clothTail(H * len, H * top, H * bottom, seed);
       const hang = new THREE.Group(); // attach() poses the holder; the sway turns the cloth
       hang.add(t);
       hang.rotation.set(-0.12, 0, rz);
-      m.attach('spine_03', hang, new THREE.Vector3(H * x, H * 0.8, H * 0.07));
+      m.attach(bone, hang, at);
       this.scarfTails.push(t);
-    }
-    // Long coat tails from the waist (the design's long black coat), gold hem.
-    const coatMat = new THREE.MeshStandardMaterial({ color: 0x141419, roughness: 0.7, side: THREE.DoubleSide });
-    const hemMat = new THREE.MeshStandardMaterial({ color: 0xd4a73a, roughness: 0.35, metalness: 0.6, side: THREE.DoubleSide });
-    // Two tails, each carried by its own thigh: they part and swing with the stride.
-    const len = H * (big ? 0.36 : 0.26);
-    const span = Math.PI * 0.62;
+    };
+    tail('spine_03', new THREE.Vector3(H * 0.022, H * 0.803, H * 0.072), 0.21, 0.032, 0.052, 0.12, 3);
+    tail('spine_03', new THREE.Vector3(H * 0.036, H * 0.803, H * 0.064), 0.14, 0.026, 0.04, 0.42, 5);
+    tail('pelvis', new THREE.Vector3(H * 0.052, H * 0.558, H * 0.072), 0.17, 0.02, 0.036, 0.2, 8);
+    tail('pelvis', new THREE.Vector3(H * 0.062, H * 0.558, H * 0.062), 0.12, 0.018, 0.03, 0.5, 13);
+    // Long coat tails from the waist, gold-edged, each carried by its own thigh so they part
+    // and swing with the stride.
+    const len = H * (big ? 0.4 : 0.34);
+    const span = Math.PI * 0.68;
     for (const side of [-1, 1]) {
-      const mid = Math.PI + side * span * 0.5; // back-left / back-right
-      const g = new THREE.CylinderGeometry(H * 0.085, H * 0.15, len, 12, 4, true, mid - span / 2, span).translate(0, -len / 2, 0);
-      const tailMesh = new THREE.Mesh(g, coatMat);
-      tailMesh.castShadow = true;
-      tailMesh.add(new THREE.Mesh(new THREE.CylinderGeometry(H * 0.151, H * 0.153, H * 0.012, 12, 1, true, mid - span / 2, span).translate(0, -len + H * 0.006, 0), hemMat));
+      const tailMesh = coatTail(H, len, Math.PI + side * (span * 0.5 + 0.02), span);
       const holder = new THREE.Group();
       holder.add(tailMesh);
-      m.attach(side < 0 ? 'thigh_r' : 'thigh_l', holder, new THREE.Vector3(0, H * 0.56, -H * 0.004));
+      m.attach(side < 0 ? 'thigh_r' : 'thigh_l', holder, new THREE.Vector3(0, H * 0.555, -H * 0.004));
       this.coatTails.push(tailMesh);
     }
-    // Black fur collar (stage 4): shaggy tufts over the shoulders and back.
-    if (big) {
-      const fur = new THREE.MeshStandardMaterial({ color: 0x16161b, roughness: 1, flatShading: true });
-      const tuft = new THREE.IcosahedronGeometry(H * 0.034, 0);
-      for (let i = 0; i < 15; i++) {
-        const a = Math.PI * 0.38 + (i / 14) * Math.PI * 1.24;
-        const t = new THREE.Mesh(tuft, fur);
-        t.rotation.set(i * 1.3, i * 0.7, i * 2.1);
-        t.scale.set(1.2, 0.8 + (i % 3) * 0.2, 1);
-        t.castShadow = true;
-        m.attach('spine_03', t, new THREE.Vector3(Math.sin(a) * H * 0.11, H * 0.805, Math.cos(a) * H * 0.075 - H * 0.012));
-      }
-    }
-    // Black bat wings from between the shoulder blades.
-    const membrane = new THREE.MeshStandardMaterial({ color: 0x141018, roughness: 0.92, side: THREE.DoubleSide, emissive: 0x1a0a22 });
-    const boneMat = new THREE.MeshStandardMaterial({ color: 0x0a080c, roughness: 0.4 });
-    const ws = H * (big ? 0.62 : 0.42);
+    if (big) m.attach('spine_03', furCollar(H), new THREE.Vector3(0, H * 0.8, 0));
+    // Great ribbed wings from between the shoulder blades.
+    this.wingSpan = H * (big ? 0.6 : 0.43);
     for (const side of [-1, 1]) {
-      const w = new THREE.Mesh(BAT, membrane);
-      w.scale.set(-side * ws, ws, ws);
-      w.castShadow = true;
-      const wrist = new THREE.Vector2(-0.9, 0.72);
-      for (const [x, y] of [[0, 0.08] as [number, number], ...BAT_TIPS]) {
-        const d = new THREE.Vector2(x, y).sub(wrist);
-        const b = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.012, d.length(), 5), boneMat);
-        b.position.set(wrist.x + d.x / 2, wrist.y + d.y / 2, 0.01);
-        b.rotation.z = Math.atan2(d.y, d.x) - Math.PI / 2;
-        w.add(b);
-      }
+      const w = wing();
+      w.scale.set(-side * this.wingSpan, this.wingSpan, this.wingSpan);
       const holder = new THREE.Group();
       holder.add(w);
-      m.attach('spine_03', holder, new THREE.Vector3(side * H * 0.02, H * 0.76, -H * 0.06));
+      m.attach('spine_03', holder, new THREE.Vector3(side * H * 0.05, H * 0.755, -H * 0.075));
       this.wings.push(w);
       this.wingBase.push(holder.scale.clone());
     }
+    rimLight(this.root);
   }
 
   private wear(key: ModelKey): void { wearOn(this.model, key); }
 
 
-  /** Static hair mesh ("origin at 0" = body space), carried by the head bone. */
-  private addHair(key: ModelKey): void {
-    const src = sourceOf(key);
+  /** The CC0 parted cap (mesh origin = body space) with fluffy locks grown out of it. */
+  private addHair(length: number): void {
+    const src = sourceOf('hairParted');
     const body = sourceOf('heroBody');
     if (!src || !body) return;
     const s = this.model.unit;
+    const at = new THREE.Vector3(0, -body.minY * s, 0);
+    let brow = 0;
+    body.scene.traverse((o) => {
+      const mesh = o as THREE.Mesh;
+      if (!mesh.isMesh || o.name !== 'Eyes') return;
+      mesh.geometry.computeBoundingBox();
+      brow = mesh.geometry.boundingBox!.max.y + 0.012;
+    });
     src.scene.traverse((o) => {
       const mesh = o as THREE.Mesh;
       if (!mesh.isMesh) return;
-      const mat = (mesh.material as THREE.MeshStandardMaterial).clone();
-      // Layered styles share space: the long hair yields to the parted cut where they overlap (no flicker).
-      if (key === 'hairLong') { mat.polygonOffset = true; mat.polygonOffsetFactor = 2; mat.polygonOffsetUnits = 2; }
-      const hair = new THREE.Mesh(mesh.geometry, mat);
-      hair.castShadow = true;
-      hair.scale.setScalar(s);
-      this.model.attach('Head', hair, new THREE.Vector3(0, -body.minY * s, 0));
+      const cap = new THREE.Mesh(mesh.geometry, (mesh.material as THREE.MeshStandardMaterial).clone());
+      cap.castShadow = true;
+      for (const part of [cap, hairLocks(mesh.geometry, brow, length)]) {
+        part.scale.setScalar(s);
+        this.model.attach('Head', part, at.clone());
+      }
     });
   }
 
@@ -355,11 +337,14 @@ export class AnimeHero {
     this.spread += (spreadT - this.spread) * Math.min(1, sec * 4);
     this.flap += sec * (air === 'fly' ? 5 + v * 0.004 : air === 'jump' ? 9 : 1.6);
     const beat = Math.sin(this.flap) * (0.08 + this.spread * 0.55);
-    const sweep = 1.05 - this.spread * 0.75;
+    const sweep = 0.72 - this.spread * 0.44;
+    const fold = this.wingSpan * (0.55 + this.spread * 0.45); // folded wings draw in
     for (let i = 0; i < this.wings.length; i++) {
       const w = this.wings[i];
       w.rotation.y = (i === 0 ? -1 : 1) * (sweep + beat);
-      w.rotation.x = 0.25 * (1 - this.spread);
+      w.rotation.x = 0.12 * (1 - this.spread);
+      w.rotation.z = (i === 0 ? -1 : 1) * 0.36 * (1 - this.spread);
+      w.scale.x = (i === 0 ? 1 : -1) * fold;
       const sc = 0.78 + this.spread * 0.22;
       w.parent!.scale.copy(this.wingBase[i]).multiplyScalar(sc);
     }
@@ -368,9 +353,9 @@ export class AnimeHero {
     this.scarfTails.forEach((t, i) => {
       t.rotation.x = -Math.min(0.7, v * 0.0022 * (1 - soar)) - Math.sin(timeMs * 0.005 + i * 1.7) * (0.04 + Math.min(0.14, v * 0.0004));
     });
-    // A slightly larger head reads as drawn, not photographed.
+    // A larger head reads as young and drawn, not photographed.
     this.head ??= m.obj.getObjectByName('Head');
-    this.head?.scale.setScalar(1.09);
+    this.head?.scale.setScalar(1.15);
     this.root.scale.set(1, this.form, 1);
   }
 

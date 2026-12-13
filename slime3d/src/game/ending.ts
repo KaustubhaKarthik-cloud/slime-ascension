@@ -1,160 +1,227 @@
 import * as THREE from 'three';
+import { halo, GLOW_TEX } from '../render/glow';
 import type { Renderer } from '../render/renderer';
 import type { Ui } from '../ui/ui';
 import type { RunState } from '../systems/state';
-import { LINES } from '../data/lines';
 import { Clock } from '../core/clock';
-import { toon, glow, GEO, mesh } from '../render/materials';
-import { herb, goblin } from '../meshes/creatures';
+import { toon } from '../render/materials';
+import { herb, goblin, ogre } from '../meshes/creatures';
 import { tickModels } from '../render/models';
 import { SlimeMesh } from '../meshes/slime';
-import { sfx, music } from '../systems/audio';
+import { AnimeHero, hasAnimeHero } from '../meshes/hero';
+import { music } from '../systems/audio';
+import { speak, hush } from '../systems/voice';
 
-const SKILL_COLOR: Record<string, number> = {
-  'Water Blade': 0x4fc3f7, 'Chain Snare': 0xc8d2e0, 'Fire Breath': 0xff7a29, 'Lightning Strike': 0xffe94d,
-};
+const TITLE = 'Of Small Beginnings';
+
+/** An original poem, read over the dawn; line 3 carries the first name from your run. */
+const poem = (first: string): string[] => [
+  'In the deep, a drop of nothing woke alone.',
+  'It swallowed one small herb, and made a power its own.',
+  `It spoke a name, ${first}, and was no longer one.`,
+  "It built a home of firelight beneath a stranger's sun.",
+  'Now wings span the dawn where once a puddle lay;',
+  'the smallest things, in time, can swallow night away.',
+];
+
+const SKY_V = 'varying vec3 vDir; void main() { vDir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }';
+const SKY_F = `varying vec3 vDir;
+void main() {
+  float y = vDir.y;
+  vec3 top = vec3(0.04, 0.04, 0.14), mid = vec3(0.34, 0.14, 0.34), low = vec3(1.0, 0.56, 0.3), under = vec3(0.07, 0.04, 0.1);
+  vec3 c = y > 0.0 ? mix(mix(low, mid, smoothstep(0.0, 0.18, y)), top, smoothstep(0.18, 0.75, y)) : mix(low * 0.6, under, smoothstep(0.0, 0.08, -y));
+  float sun = max(0.0, dot(vDir, normalize(vec3(0.0, 0.04, -1.0))));
+  c += vec3(1.0, 0.6, 0.3) * pow(sun, 12.0) * 0.6;
+  gl_FragColor = vec4(c, 1.0);
+}`;
 
 /**
- * The ending is the theme: five pedestals, each bigger than the last, holding the chain from
- * your own run (1 herb -> first skill -> first name -> a village -> a Demon Lord). The camera
- * dollies along them while the captions land, then pulls back to show the whole chain.
+ * The ending: dawn after the battle. The Demon Lord hovers over a cliff with his named
+ * followers below and the very first herb at his feet, while a short poem is read aloud.
+ * Then the title card with the run's chain. Space skips to the card; R plays again.
  */
 export class Ending {
   private root = new THREE.Group();
   private clock = new Clock();
-  private items: THREE.Object3D[] = [];
-  private slime = new SlimeMesh();
-  private cam = { x: 0, h: 40, back: 90, look: 20 };
+  private hero: AnimeHero | null = null;
+  private slime: SlimeMesh | null = null;
+  private holder = new THREE.Group();
+  private motes: THREE.Points;
   private overlay: HTMLDivElement;
+  private live = true;
+  private t = 0;
+  private cardAt = 0;
   done = false;
 
-  constructor(private r: Renderer, ui: Ui, s: RunState) {
+  constructor(private r: Renderer, private ui: Ui, s: RunState) {
     const sc = r.scene;
-    sc.background = new THREE.Color(0x140c26);
-    sc.fog = new THREE.Fog(0x140c26, 500, 1800);
-    const hemi = new THREE.HemisphereLight(0xb388ff, 0x1a0f2e, 1.1);
-    const sun = new THREE.DirectionalLight(0xffd8a0, 1.2);
-    sun.position.set(-200, 600, 400);
+    sc.background = new THREE.Color(0x0a0a20);
+    sc.fog = new THREE.Fog(0x3a2238, 700, 3200);
+
+    const sky = new THREE.Mesh(new THREE.SphereGeometry(3500, 32, 16),
+      new THREE.ShaderMaterial({ vertexShader: SKY_V, fragmentShader: SKY_F, side: THREE.BackSide, depthWrite: false, fog: false }));
+    this.root.add(sky);
+    const sunGlow = halo(0xff9a50, 1700, 1.1);
+    const sunCore = halo(0xfff0c8, 380, 1.8);
+    sunGlow.position.set(0, 120, -3000);
+    sunCore.position.copy(sunGlow.position);
+    this.root.add(sunGlow, sunCore);
+
+    this.root.add(new THREE.HemisphereLight(0xffd2b0, 0x3a2a50, 2.1));
+    const sun = new THREE.DirectionalLight(0xffb070, 2.4);
+    sun.position.set(-120, 260, -700);
     sun.castShadow = true;
     sun.shadow.mapSize.set(1024, 1024);
-    Object.assign(sun.shadow.camera, { left: -700, right: 700, top: 500, bottom: -500, far: 2000 });
-    sun.target.position.set(500, 0, 0);
-    this.root.add(hemi, sun, sun.target);
-    const floor = new THREE.Mesh(new THREE.CircleGeometry(1400, 64), toon(0x221638));
+    Object.assign(sun.shadow.camera, { left: -300, right: 300, top: 300, bottom: -300, far: 1600 });
+    const fill = new THREE.DirectionalLight(0xc8d8ff, 1.6);
+    fill.position.set(-200, 220, 650);
+    this.root.add(sun, fill);
+
+    // Ground, a cliff to stand above and far ridges against the sunrise.
+    const floor = new THREE.Mesh(new THREE.CircleGeometry(3200, 48), toon(0x1e1626));
     floor.rotation.x = -Math.PI / 2;
-    floor.position.x = 500;
     floor.receiveShadow = true;
     this.root.add(floor);
-
-    // Pedestals grow: 1x .. 5x.
-    const sizes = [16, 26, 38, 56, 80];
-    const xs = [0, 140, 310, 540, 860];
-    for (let i = 0; i < 5; i++) {
-      const p = mesh(GEO.cyl, toon(0x3a2f5c), xs[i], sizes[i] * 0.35, 0);
-      p.scale.set(sizes[i] * 1.3, sizes[i] * 0.7, sizes[i] * 1.3);
-      p.receiveShadow = true;
-      const rim = new THREE.Mesh(GEO.ring, glow(0xffd166, 1.6, 0.8));
-      rim.rotation.x = -Math.PI / 2;
-      rim.position.set(xs[i], sizes[i] * 0.7 + 0.5, 0);
-      rim.scale.setScalar(sizes[i] * 1.3);
-      this.root.add(p, rim);
-      const item = this.item(i, s, sizes[i]);
-      item.position.set(xs[i], sizes[i] * 0.7, 0);
-      item.scale.multiplyScalar(0.001);
-      item.userData.s = item.scale.x / 0.001;
-      this.items.push(item);
-      this.root.add(item);
+    const rock = toon(0x3a2d3e);
+    const cliff = new THREE.Mesh(new THREE.DodecahedronGeometry(1, 1), rock);
+    cliff.scale.set(70, 36, 60);
+    cliff.position.set(0, 4, -10);
+    cliff.receiveShadow = cliff.castShadow = true;
+    this.root.add(cliff);
+    const ridge = toon(0x160f20);
+    for (let i = 0; i < 14; i++) {
+      const m = new THREE.Mesh(new THREE.ConeGeometry(1, 1, 5), ridge);
+      const x = -2600 + i * 400 + Math.sin(i * 7.3) * 150;
+      m.scale.set(260 + Math.sin(i * 3.1) * 120, 260 + Math.abs(Math.sin(i * 2.3)) * 420, 260);
+      m.position.set(x, m.scale.y / 2 - 10, -1700 - Math.abs(Math.sin(i * 5.1)) * 600);
+      this.root.add(m);
     }
+
+    // The cast.
+    if (hasAnimeHero()) {
+      this.hero = new AnimeHero(4);
+      this.holder.add(this.hero.root);
+    } else {
+      this.slime = new SlimeMesh();
+      this.slime.setStage(4);
+      this.holder.add(this.slime.root);
+    }
+    this.holder.position.set(0, 44, -10);
+    this.root.add(this.holder);
+    const firstHerb = herb();
+    firstHerb.position.set(14, 40, 22);
+    firstHerb.scale.setScalar(1.3);
+    this.root.add(firstHerb);
+    const kinds = s.followers.length ? s.followers.map((f) => f.kind) : ['goblin', 'goblin', 'ogre'] as const;
+    kinds.slice(0, 5).forEach((k, i, all) => {
+      const a = Math.PI / 2 + (i - (all.length - 1) / 2) * 0.42;
+      const f = k === 'ogre' ? ogre(true) : goblin(true);
+      f.position.set(Math.cos(a) * 125, 0, Math.sin(a) * 125 - 10);
+      f.rotation.y = Math.atan2(-f.position.x, -10 - f.position.z);
+      this.root.add(f);
+    });
+
+    // Gold motes rising through the dawn light.
+    const n = 260;
+    const pos = new Float32Array(n * 3);
+    for (let i = 0; i < n; i++) {
+      pos[i * 3] = (Math.random() - 0.5) * 900;
+      pos[i * 3 + 1] = Math.random() * 400;
+      pos[i * 3 + 2] = (Math.random() - 0.5) * 700;
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    this.motes = new THREE.Points(g, new THREE.PointsMaterial({ map: GLOW_TEX, color: 0xffcf8a, size: 7, transparent: true,
+      depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
+    this.root.add(this.motes);
     sc.add(this.root);
 
-    const chain = ['1 herb', s.firstSkill || 'a first skill', s.firstName ? `${s.firstName}, the first name` : 'a first name',
-      'a village', 'a Demon Lord'];
+    const lines = poem(s.firstName || 'Pip');
+    const chain = ['1 herb', s.firstSkill || 'a first skill', s.firstName || 'a first name', 'a village', 'a Demon Lord'].join('  →  ');
     const names = s.followers.map((f) => f.name).join(', ') || 'none';
     this.overlay = ui.overlay(`
       <div class="end">
-        <div class="chain">${chain.map((c, i) => `<span class="step s${i}">${c}</span>`).join('<span class="arrow">→</span>')}</div>
+        <div class="poem">
+          <h2>${TITLE}</h2>
+          <div class="by">the song of the slime</div>
+          ${lines.map((l) => `<p class="pl">${l}</p>`).join('')}
+        </div>
         <div class="final">
           <h1>TRUE DEMON LORD</h1>
+          <p class="chainline">${chain}</p>
           <p>Total mana gathered: ${s.stats.lifetimeMana} · Named: ${names}</p>
-          <p class="line">${LINES.finale[2]}</p>
           <p class="again">Press R to play again</p>
         </div>
+        <div class="skip">Space: skip</div>
       </div>`);
+    ui.clearVoice();
     ui.showHud(false);
+    ui.cinema(true);
     music.play('end');
-    ui.fade(false, 1200);
-
-    // Dolly: one beat per pedestal, then pull back.
-    this.cam.x = xs[0];
-    const steps = this.overlay.querySelectorAll<HTMLElement>('.step, .arrow');
-    for (let i = 0; i < 5; i++) {
-      this.clock.after(600 + i * 1500, () => {
-        this.clock.tween(this.cam, { to: { x: xs[i], h: 30 + sizes[i] * 2.2, back: 60 + sizes[i] * 3, look: sizes[i] * 0.9 }, ms: 1100,
-          ease: (t) => (t < 0.5 ? 2 * t * t : 1 - ((-2 * t + 2) ** 2) / 2) });
-        this.clock.after(500, () => {
-          const it = this.items[i];
-          this.clock.tween(it.scale, { to: { x: it.userData.s, y: it.userData.s, z: it.userData.s }, ms: 600,
-            ease: (t) => { const c = 1.70158; return 1 + (c + 1) * (t - 1) ** 3 + c * (t - 1) ** 2; } });
-          steps[i * 2]?.classList.add('on');
-          steps[i * 2 - 1]?.classList.add('on');
-          if (i === 4) { sfx.evolve(); ui.flash('#ffd166', 500, 0.3); } else sfx.name();
-        });
-      });
-    }
-    this.clock.after(600 + 5 * 1500 + 300, () => {
-      this.clock.tween(this.cam, { to: { x: 470, h: 420, back: 640, look: 30 }, ms: 2600,
-        ease: (t) => (t < 0.5 ? 2 * t * t : 1 - ((-2 * t + 2) ** 2) / 2) });
-      this.clock.after(1600, () => { this.overlay.classList.add('final-on'); this.done = true; });
-    });
+    ui.fade(false, 2200);
+    void this.read(lines);
   }
 
-  private item(i: number, s: RunState, size: number): THREE.Object3D {
-    if (i === 0) { const h = herb(); h.scale.setScalar(size / 18); return h; }
-    if (i === 1) {
-      const g = new THREE.Group();
-      const orb = new THREE.Mesh(GEO.ico, glow(SKILL_COLOR[s.firstSkill] ?? 0x4fc3f7, 2.2));
-      orb.position.y = size * 0.7;
-      orb.scale.setScalar(size * 0.45);
-      g.add(orb);
-      return g;
+  private wait(ms: number): Promise<void> { return new Promise((res) => this.clock.after(ms, res)); }
+
+  private async read(lines: string[]): Promise<void> {
+    const q = (sel: string): HTMLElement[] => Array.from(this.overlay.querySelectorAll<HTMLElement>(sel));
+    await this.wait(2200);
+    if (!this.live) return;
+    q('.poem h2, .poem .by').forEach((e) => e.classList.add('on'));
+    await speak(TITLE, 'poem_title');
+    const ps = q('.poem p.pl');
+    for (let i = 0; i < lines.length; i++) {
+      if (!this.live) return;
+      ps[i].classList.add('on');
+      await speak(lines[i], lines[i] === poem('Pip')[i] ? `poem_${i + 1}` : undefined); // poem_3 was recorded with Pip
     }
-    if (i === 2) { const gb = goblin(true); gb.scale.setScalar(size / 18); return gb; }
-    if (i === 3) {
-      const g = new THREE.Group();
-      for (let k = 0; k < 4; k++) {
-        const a = (k / 4) * Math.PI * 2 + 0.4;
-        const wall = mesh(GEO.cyl, toon(0xd9b98a), Math.cos(a) * size * 0.55, size * 0.18, Math.sin(a) * size * 0.55);
-        wall.scale.set(size * 0.22, size * 0.36, size * 0.22);
-        const roof = mesh(GEO.cone, toon(0xb58f4a), wall.position.x, size * 0.5, wall.position.z);
-        roof.scale.set(size * 0.3, size * 0.3, size * 0.3);
-        g.add(wall, roof);
-      }
-      const fire = new THREE.Mesh(GEO.cone, glow(0xff9f1c, 2.6));
-      fire.position.y = size * 0.15;
-      fire.scale.set(size * 0.08, size * 0.25, size * 0.08);
-      g.add(fire);
-      return g;
-    }
-    this.slime.setStage(4);
-    const g = new THREE.Group();
-    g.add(this.slime.root);
-    this.slime.root.scale.setScalar(size / 32);
-    this.slime.root.rotation.y = -0.5;
-    return g;
+    await this.wait(1800);
+    this.skip();
+  }
+
+  /** Straight to the title card. */
+  skip(): void {
+    if (this.done) return;
+    this.live = false;
+    hush();
+    this.overlay.querySelector('.poem')?.classList.add('gone');
+    this.overlay.querySelector('.skip')?.remove();
+    this.clock.after(900, () => { this.overlay.classList.add('final-on'); this.done = true; this.cardAt = this.t; });
   }
 
   update(realMs: number): void {
     this.clock.update(realMs);
     tickModels(realMs / 1000);
-    const t = this.clock.now;
-    this.slime.update(realMs, t, 0, 0);
-    for (let i = 0; i < this.items.length; i++) this.items[i].rotation.y = i === 4 ? 0 : t * 0.0006 + i;
+    this.t += realMs;
+    const t = this.t;
+    if (this.hero) {
+      this.holder.updateMatrixWorld(true);
+      this.hero.update(realMs, t, 0, 'fly');
+    }
+    this.slime?.update(realMs, t, 0, 0);
+    this.holder.position.y = 44 + Math.sin(t * 0.0012) * 3;
+    const p = this.motes.geometry.attributes.position as THREE.BufferAttribute;
+    for (let i = 0; i < p.count; i++) {
+      let y = p.getY(i) + realMs * 0.018 * (0.5 + (i % 5) * 0.2);
+      if (y > 420) y = 0;
+      p.setY(i, y);
+    }
+    p.needsUpdate = true;
+    // One long dolly: from wide and low behind the followers, in to the Demon Lord, then up.
+    const k = Math.min(1, t / 34000);
+    const e = k < 0.5 ? 2 * k * k : 1 - ((-2 * k + 2) ** 2) / 2;
     const c = this.r.camera;
-    c.position.set(this.cam.x - this.cam.back * 0.35, this.cam.h, this.cam.back);
-    c.lookAt(this.cam.x, this.cam.look, 0);
+    const card = this.done ? Math.min(1, (t - this.cardAt) / 4000) : 0;
+    const side = (1 - card) * (110 - e * 40);
+    c.position.set(Math.sin(e * 0.7 - 0.35) * (420 - e * 210) - side, 34 + e * 52 + card * 30, Math.cos(e * 0.7 - 0.35) * (420 - e * 210) + card * 90);
+    c.lookAt(-side, 70 + e * 8 + card * 55, -10);
   }
 
   dispose(): void {
+    this.live = false;
+    hush();
+    this.ui.cinema(false);
     this.r.scene.remove(this.root);
     this.overlay.remove();
   }

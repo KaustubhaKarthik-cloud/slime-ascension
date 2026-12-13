@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { ground } from '../world/terrain';
+import { halo } from '../render/glow';
 import type { Fx } from './fx';
 
 /**
@@ -112,7 +113,11 @@ export class Vfx {
     this.webs = new Pool(g, () => new THREE.Mesh(PLANE, new THREE.MeshBasicMaterial({ map: WEB_TEX, transparent: true, depthWrite: false, color: 0xeeeeff })));
     this.scorch = new Pool(g, () => new THREE.Mesh(PLANE, new THREE.MeshBasicMaterial({ map: SCORCH_TEX, transparent: true, depthWrite: false })));
     this.domes = new Pool(g, () => new THREE.Mesh(DOME, bm(0xffc93c, 1.4, 0.3)));
-    this.pellets = new Pool(g, () => new THREE.Mesh(new THREE.SphereGeometry(1, 8, 6), bm(0x9be36a, 2.2)));
+    this.pellets = new Pool(g, () => {
+      const m = new THREE.Mesh(new THREE.SphereGeometry(0.45, 8, 6), bm(0xffffff, 1.8));
+      m.add(halo(0x9be36a, 6));
+      return m;
+    });
   }
 
   /** Body bump: a 120° shock arc that bursts forward. */
@@ -149,7 +154,7 @@ export class Vfx {
 
   pellet(color: number): THREE.Mesh {
     const m = this.pellets.get();
-    (m.material as THREE.MeshBasicMaterial).color.setHex(color).multiplyScalar(2.2);
+    (m.children[0] as THREE.Sprite).material.color.setHex(color).multiplyScalar(1.8);
     m.scale.setScalar(3.2);
     return m;
   }

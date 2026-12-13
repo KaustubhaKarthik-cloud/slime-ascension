@@ -9,6 +9,9 @@ let noiseBuf: AudioBuffer;
 let masterBus: GainNode | null = null;
 let masterVol = 1;
 
+/** Current master volume 0..1. */
+export const volume = (): number => masterVol;
+
 /** Settings: master volume 0..1. */
 export function setVolume(v: number): void {
   masterVol = v;

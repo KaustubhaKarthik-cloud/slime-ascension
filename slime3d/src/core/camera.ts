@@ -21,6 +21,8 @@ export class CameraRig {
   fpp = false;
   sensitivity = 1;
   invertY = false;
+  /** Mouse-wheel zoom: multiplies the arm length (< 1 closer, > 1 further). */
+  zoom = 1;
   private pos = new THREE.Vector3();
   private look = new THREE.Vector3();
   private dist = 0;
@@ -36,6 +38,11 @@ export class CameraRig {
     this.pitch = Math.max(this.fpp ? -1.35 : -0.55, Math.min(1.35, this.pitch));
   }
 
+  /** Wheel delta in pixels: negative (scroll forward) zooms in. */
+  wheel(dy: number): void {
+    this.zoom = Math.max(0.45, Math.min(2.4, this.zoom * Math.exp(dy * 0.0012)));
+  }
+
   /** Horizontal forward (sim x, y) of the camera: W moves this way. */
   forward2(): { x: number; y: number } {
     return { x: -Math.sin(this.yaw), y: -Math.cos(this.yaw) };
@@ -49,7 +56,8 @@ export class CameraRig {
   /** px, py = sim position; pz = body world height; eye = eye height above pz. */
   update(px: number, py: number, pz: number, eye: number, realMs: number, snap = false): void {
     const c = this.r.camera;
-    const { dist, lift } = this.r.rig;
+    const { lift } = this.r.rig;
+    const dist = this.r.rig.dist * this.zoom;
     const cp = Math.cos(this.pitch);
     this.fwd.set(-Math.sin(this.yaw) * cp, -Math.sin(this.pitch), -Math.cos(this.yaw) * cp);
     if (this.fpp) {
@@ -64,12 +72,12 @@ export class CameraRig {
     const tz = py;
     // Spring arm: shorten when terrain is in the way (sampled along the arm).
     let want = dist;
-    for (let i = 1; i <= 6; i++) {
-      const d = (dist * i) / 6;
+    for (let i = 1; i <= 12; i++) {
+      const d = (dist * i) / 12;
       const x = tx - this.fwd.x * d;
       const y = ty - this.fwd.y * d;
       const z = tz - this.fwd.z * d;
-      if (y < ground(x, z) + 6 || roofBlocks(x, y, z, pz, tx, tz)) { want = Math.max(12, (dist * (i - 1)) / 6); break; }
+      if (y < ground(x, z) + 6 || roofBlocks(x, y, z, pz, tx, tz)) { want = Math.max(12, (dist * (i - 1)) / 12); break; }
     }
     const k = snap ? 1 : 1 - Math.exp(-realMs * (want < this.dist ? 0.03 : 0.006));
     this.dist += (want - this.dist) * k;

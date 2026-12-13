@@ -77,7 +77,7 @@ kbd { display: inline-block; min-width: 26px; padding: 2px 7px; margin-right: 6p
 .chain .s0 { font-size: .8em; }
 .chain .s4 { color: #ffd166; font-size: 1.25em; text-shadow: 0 0 14px rgba(255, 209, 102, .6); }
 .chain .arrow { color: #b388ff; }
-.final { position: absolute; left: 0; right: 0; bottom: 8%; text-align: center; opacity: 0; transition: opacity 1.2s; }
+.final { position: absolute; left: 0; right: 0; bottom: 13vh; text-align: center; opacity: 0; transition: opacity 1.2s; }
 .final-on .final { opacity: 1; }
 .final h1 { font-size: clamp(36px, 5vw, 60px); color: #ffd166; text-shadow: 0 0 26px rgba(255, 180, 60, .45), 0 4px 0 #000; }
 .final p { margin-top: 8px; font-size: 16px; color: #b388ff; }
@@ -110,3 +110,23 @@ kbd { display: inline-block; min-width: 26px; padding: 2px 7px; margin-right: 6p
 
 .loading { position: absolute; left: 50%; bottom: 8%; transform: translateX(-50%); color: #e8c77a;
   font: 600 15px/1.4 Georgia, serif; letter-spacing: 0.12em; text-shadow: 0 2px 8px #000; pointer-events: none; z-index: 60; }
+
+/* Cinematics */
+.bars::before, .bars::after { content: ""; position: absolute; left: 0; right: 0; height: 11vh; background: #000; transition: transform .9s ease; z-index: 40; pointer-events: none; }
+.bars::before { top: 0; transform: translateY(-100%); }
+.bars::after { bottom: 0; transform: translateY(100%); }
+.bars.on::before, .bars.on::after { transform: none; }
+.subtitle { position: absolute; left: 50%; bottom: 13vh; transform: translateX(-50%) translateY(10px); width: min(900px, 86vw); text-align: center; font: italic clamp(20px, 2.4vw, 30px)/1.4 Georgia, serif; color: #f4e7c8; text-shadow: 0 2px 10px #000, 0 0 2px #000; opacity: 0; transition: opacity .8s, transform .8s; z-index: 41; pointer-events: none; }
+.subtitle.on { opacity: 1; transform: translateX(-50%); }
+.skip { position: absolute; right: 26px; bottom: 3vh; font: 14px Georgia, serif; color: rgba(255,255,255,.6); z-index: 42; pointer-events: none; }
+.poem { position: absolute; left: 5vw; width: 50vw; top: 17vh; text-align: left; transition: opacity 1.4s; pointer-events: none; }
+.poem.gone { opacity: 0; }
+.poem h2 { font: clamp(30px, 4.4vw, 58px) Georgia, serif; letter-spacing: .08em; white-space: nowrap; color: #ffd9a0; text-shadow: 0 0 30px rgba(255, 170, 80, .55), 0 3px 0 #000; opacity: 0; transform: translateY(12px); transition: opacity 1.6s, transform 1.6s; }
+.poem .by { font: italic 16px Georgia, serif; color: #c9b3e8; margin: 6px 0 26px; opacity: 0; transition: opacity 1.6s; }
+.poem p.pl { font: italic clamp(18px, 2vw, 26px)/1.55 Georgia, serif; color: #fff3dc; text-shadow: 0 2px 10px #000; opacity: 0; transform: translateY(8px); transition: opacity 1.4s, transform 1.4s; }
+.poem .on { opacity: 1 !important; transform: none !important; }
+.final .chainline { color: #f4e7c8; font-size: 18px; letter-spacing: .04em; }
+/* Title menu sits on the left so the cinematic reel plays beside it */
+.menu.main-reel { align-items: flex-start; padding-left: 7vw; background: linear-gradient(90deg, rgba(8, 9, 16, .82) 0%, rgba(8, 9, 16, .45) 34%, rgba(8, 9, 16, 0) 60%); }
+.menu.main-reel h1 { text-align: left; font-size: clamp(38px, 5.4vw, 72px); }
+.menu.main-reel .tagline { margin-left: 4px; }

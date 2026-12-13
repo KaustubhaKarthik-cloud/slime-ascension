@@ -51,7 +51,7 @@ Each big thing in the game grows from a small one, and you play that growth inst
 | Slime | The start | Tiny and fragile. A lizard is a threat. |
 | Named Slime | The Old Dragon names you | Chosen. Double jump. |
 | Demon Lord Seed | 800 lifetime mana | A young figure with pale blue hair, a black and gold coat, one arm of slime, and wings. Flight. |
-| True Demon Lord | 30 souls from the army | Long hair, fur collar, armoured shoulder, great wings. Big Gulp. |
+| True Demon Lord | 30 souls from the army | Fur collar, longer coat, great wings. Big Gulp. |
 
 ## Gameplay and controls
 
@@ -59,6 +59,7 @@ Each big thing in the game grows from a small one, and you play that growth inst
 |---|---|
 | WASD | Move (Shift to sprint) |
 | Mouse | Look (click the game to capture the mouse) |
+| Mouse wheel | Zoom in / out |
 | Left click / J | Attack: body bump, a selected skill, or a punch combo in the evolved forms |
 | Right click / E / K | Gulp a weakened monster or an item |
 | Q / L | Name a creature (goblin 50 mana, ogre 200) |

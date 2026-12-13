@@ -1,4 +1,5 @@
 import { PLAYER, SKILLS, FOLLOWERS, EVOLUTION, VOICE } from '../config';
+import { speak, hush } from '../systems/voice';
 import { SKILL_SLOTS, SKILL_NAMES } from '../data/enemies';
 import { LINES, type LineKey } from '../data/lines';
 import type { RunState } from '../systems/state';
@@ -53,6 +54,9 @@ export class Ui {
   private sweeps: HTMLDivElement[] = [];
   private ult: HTMLDivElement;
   private voiceBox: HTMLDivElement;
+  private letterbox: HTMLDivElement;
+  private sub: HTMLDivElement;
+  private talking = false;
   private banner: HTMLDivElement;
   private bannerT: HTMLDivElement;
   private bannerS: HTMLDivElement;
@@ -100,6 +104,8 @@ export class Ui {
     }
     this.ult = el('div', 'ult', this.hud);
     this.voiceBox = el('div', 'voice', this.root);
+    this.letterbox = el('div', 'bars', this.root);
+    this.sub = el('div', 'subtitle', this.root);
     this.banner = el('div', 'banner', this.root);
     this.bannerT = el('div', 'bt', this.banner);
     this.bannerS = el('div', 'bs', this.banner);
@@ -161,6 +167,7 @@ export class Ui {
     }
     if (this.line) {
       this.holdLeft -= realMs;
+      if (this.talking) return;
       const done = this.queue.length > 0 ? this.holdLeft <= VOICE.holdMs - VOICE.gapMs : this.holdLeft <= 0;
       if (!done) return;
       this.line = '';
@@ -174,12 +181,25 @@ export class Ui {
       this.holdLeft = VOICE.holdMs;
       this.voiceBox.textContent = '';
       this.voiceBox.classList.add('on');
+      this.talking = true;
+      void speak(next).then(() => { if (this.line === next) this.talking = false; });
     }
+  }
+
+  /** Letterbox bars for cinematics. */
+  cinema(on: boolean): void { this.letterbox.classList.toggle('on', on); if (!on) this.subtitle(''); }
+
+  /** Large centred subtitle for narration ('' hides it). */
+  subtitle(text: string): void {
+    this.sub.classList.toggle('on', !!text);
+    if (text) this.sub.textContent = text;
   }
 
   clearVoice(): void {
     this.queue.length = 0;
     this.line = '';
+    this.talking = false;
+    hush();
     this.voiceBox.classList.remove('on');
   }
 

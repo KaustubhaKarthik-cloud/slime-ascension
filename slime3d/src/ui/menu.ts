@@ -26,6 +26,7 @@ const CONTROLS = `
     <div><kbd>Space</kbd> ×2</div><div>Fly (Demon Lord forms), Space / Ctrl up and down</div>
     <div><kbd>Shift</kbd></div><div>Sprint</div>
     <div><kbd>R</kbd></div><div>Big Gulp (after the Awakening)</div>
+    <div><kbd>Wheel</kbd></div><div>Zoom in / out</div>
     <div><kbd>V</kbd></div><div>Third person / first person</div>
     <div><kbd>Esc</kbd></div><div>Pause menu</div>
   </div>
@@ -52,6 +53,7 @@ export class Menu {
   }
 
   private render(html: string, buttons: Array<[string, () => void]>): void {
+    this.el.classList.toggle('main-reel', this.mode === 'main');
     this.el.innerHTML = html;
     const box = document.createElement('div');
     box.style.cssText = 'display:flex;flex-direction:column;gap:12px;align-items:center;margin-top:10px';
@@ -70,7 +72,7 @@ export class Menu {
     this.mode = 'main';
     this.show(true);
     this.el.classList.remove('dim');
-    this.render(`<h1>SLIME <span>to</span> DEMON LORD</h1><p class="tagline">Every legend starts as something small.</p>`, [
+    this.render(`<h1>SLIME ASCENSION</h1><p class="tagline">Every legend starts as something small.</p>`, [
       ['Play', () => { this.show(false); this.h.play(1); }],
       ['Chapters', () => this.chapters()],
       ['Controls', () => this.controls()],

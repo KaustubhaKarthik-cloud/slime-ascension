@@ -71,10 +71,16 @@ r.gl.domElement.addEventListener('click', () => { if (game?.started && !menu.ope
 input.on(['Mouse0', 'KeyJ'], () => game?.attack());
 input.on(['Mouse2', 'KeyE', 'KeyK'], () => game?.gulpKey());
 input.on(['KeyQ', 'KeyL'], () => game?.nameKey());
-input.on(['Space'], () => game?.jump());
+input.on(['Space'], () => { if (ending && !ending.done) ending.skip(); else game?.jump(); });
 input.onDoubleTap = (code) => { if (code === 'Space') game?.fly(); };
 ['Digit1', 'Digit2', 'Digit3', 'Digit4'].forEach((k, i) => input.on([k], () => game?.select(i)));
 input.on(['KeyV'], () => { cam.fpp = !cam.fpp; });
+// Wheel zoom in play only (menus keep their scrolling). Also stops Ctrl+wheel zooming the page.
+window.addEventListener('wheel', (e) => {
+  if (!input.enabled || !game?.started) return;
+  e.preventDefault();
+  cam.wheel(e.deltaY * (e.deltaMode === 1 ? 33 : 1));
+}, { passive: false });
 input.on(['KeyR'], () => {
   if (ending?.done) {
     newRunGame();

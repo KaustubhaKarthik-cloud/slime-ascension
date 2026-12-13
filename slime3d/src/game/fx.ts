@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { JUICE } from '../config';
 import { GEO } from '../render/materials';
+import { GLOW_TEX } from '../render/glow';
 import type { Clock } from '../core/clock';
 import type { Renderer } from '../render/renderer';
 import type { Ui } from '../ui/ui';
@@ -40,6 +41,12 @@ export class Fx {
   private effects: Effect[] = [];
   private m = new THREE.Matrix4();
   private c = new THREE.Color();
+  private right = new THREE.Vector3();
+  private up = new THREE.Vector3();
+  private at = new THREE.Vector3();
+  private size = new THREE.Vector3();
+  private q = new THREE.Quaternion();
+  private roll = new THREE.Quaternion();
   private colors: THREE.Color[] = [];
   private rng = mulberry32(7);
   /** Real-time hit-stop owner id: only the newest call restores time (game-feel gotcha). */
@@ -49,8 +56,10 @@ export class Fx {
   private stopUntil = 0;
 
   constructor(private clock: Clock, private r: Renderer, private ui: Ui) {
-    this.inst = new THREE.InstancedMesh(GEO.sphereLo,
-      new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false, transparent: true, depthWrite: false }), JUICE.maxParticles);
+    this.inst = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({
+      map: GLOW_TEX, color: 0xffffff, toneMapped: false, transparent: true, depthWrite: false,
+      blending: THREE.AdditiveBlending, fog: false,
+    }), JUICE.maxParticles);
     this.inst.frustumCulled = false;
     this.inst.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     for (let i = 0; i < JUICE.maxParticles; i++) {
@@ -160,6 +169,9 @@ export class Fx {
     this.clock.timeScale = stopping ? 0.04 : slowing ? this.slowScale : 1;
 
     const s = dt / 1000;
+    const cam = this.r.camera;
+    this.right.setFromMatrixColumn(cam.matrixWorld, 0);
+    this.up.setFromMatrixColumn(cam.matrixWorld, 1);
     for (let i = 0; i < this.parts.length; i++) {
       const p = this.parts[i];
       if (!p.active) continue;
@@ -181,10 +193,15 @@ export class Fx {
       p.y += p.vy * s;
       p.z += p.vz * s;
       const k = p.homing ? 1 : Math.min(1, (p.life / p.max) * 1.6);
-      const sc = p.size * k;
-      this.m.makeScale(sc, sc, sc).setPosition(p.x, p.y, p.z);
+      // A quad turned to the camera and pulled out along its on-screen velocity: fast ones streak.
+      const sx = p.vx * this.right.x + p.vy * this.right.y + p.vz * this.right.z;
+      const sy = p.vx * this.up.x + p.vy * this.up.y + p.vz * this.up.z;
+      const stretch = 1 + Math.min(2.6, Math.hypot(sx, sy) * 0.0065);
+      const d = p.size * k * 4.2;
+      this.q.copy(cam.quaternion).multiply(this.roll.setFromAxisAngle(this.at.set(0, 0, 1), Math.atan2(sy, sx)));
+      this.m.compose(this.at.set(p.x, p.y, p.z), this.q, this.size.set(d * stretch, d / Math.sqrt(stretch), 1));
       this.inst.setMatrixAt(i, this.m);
-      this.inst.setColorAt(i, this.colors[i]);
+      this.inst.setColorAt(i, this.c.copy(this.colors[i]).multiplyScalar(0.8));
     }
     this.inst.instanceMatrix.needsUpdate = true;
     if (this.inst.instanceColor) this.inst.instanceColor.needsUpdate = true;
@@ -206,6 +223,7 @@ export class Fx {
 
   dispose(): void {
     this.effects.length = 0;
+    this.inst.geometry.dispose();
     this.inst.dispose();
   }
 }

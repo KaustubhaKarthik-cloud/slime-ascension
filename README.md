@@ -28,8 +28,8 @@ You start as the weakest monster alive: a tiny slime in a sealed cave. Gulp mons
 You need [Node.js](https://nodejs.org).
 
 ```bash
-git clone https://github.com/Asdfyash1/Ascension-of-the-Slime.git
-cd Ascension-of-the-Slime/slime3d
+git clone https://github.com/KaustubhaKarthik-cloud/slime-ascension.git
+cd slime-ascension/slime3d
 npm install
 npm run dev
 ```
@@ -42,6 +42,7 @@ Open the address it prints in Chrome or Edge, and click the game to capture the 
 |---|---|
 | WASD | Move (Shift to sprint) |
 | Mouse / arrow keys | Look |
+| Mouse wheel | Zoom in / out |
 | Left click / J | Attack: body bump, a selected power, or a punch combo |
 | Right click / E / K | Gulp a weakened monster or an item |
 | Q / L | Name a creature |

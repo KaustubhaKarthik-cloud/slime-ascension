@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { toon, glow, GEO, mesh, outline } from '../render/materials';
+import { halo } from '../render/glow';
 import { Model, hasModel } from '../render/models';
 import { wearOn, jellyArm } from './hero';
 import { tex } from './enemies';
@@ -21,11 +22,11 @@ export function goblin(named: boolean): THREE.Group {
   const g = new THREE.Group();
   if (hasModel('puglin') && hasModel('heroAnims')) {
     // Puglin (Quaternius Bestiary): a pig-nosed goblin with a stick; named ones glow gold.
-    g.add(new Model('puglin', r * 2.7, named ? { glow: 0xffc040, glowI: 0.6, roughness: 0.6 } : { roughness: 0.6 }).auto().obj);
+    g.add(new Model('puglin', r * 2.7, named ? { glow: 0xffc040, glowI: 0.12, roughness: 0.6 } : { roughness: 0.6 }).auto().obj);
     return g;
   }
   if (hasModel('goblin')) {
-    g.add(new Model('goblin', r * 2.4, named ? { tint: 0xa8b080, glow: 0xffc040, glowI: 1.1 } : { tint: 0x9aa480 }).auto().obj);
+    g.add(new Model('goblin', r * 2.4, named ? { tint: 0xa8b080, glow: 0xffc040, glowI: 0.15 } : { tint: 0x9aa480 }).auto().obj);
     return g;
   }
   const body = part(g, GEO.sphere, toon(named ? 0x5fbf4a : 0x6f9a52), 0, 0.85 * r, 0, 0.8 * r, 0.85 * r, 0.75 * r);
@@ -44,7 +45,7 @@ export function ogre(named: boolean): THREE.Group {
   const g = new THREE.Group();
   if (hasModel('orc') && hasModel('heroAnims')) {
     // A hulking orc (Quaternius Fantasy Races) in leather and boots.
-    const m = new Model('orc', r * 3.7, named ? { glow: 0xffc040, glowI: 0.5, roughness: 0.65, plainEyes: true } : { roughness: 0.65, plainEyes: true });
+    const m = new Model('orc', r * 3.7, named ? { glow: 0xffc040, glowI: 0.1, roughness: 0.65, plainEyes: true } : { roughness: 0.65, plainEyes: true });
     for (const k of ['fitLegs', 'fitBoots', 'fitBelts', 'fitBracer'] as const) wearOn(m, k, tex('hero/outfit/ogre.jpg'));
     m.obj.traverse((o) => {
       const sk = o as THREE.SkinnedMesh;
@@ -55,7 +56,7 @@ export function ogre(named: boolean): THREE.Group {
     return g;
   }
   if (hasModel('ogre')) {
-    g.add(new Model('ogre', r * 2.5, named ? { tint: 0xa89478, glow: 0xffc040, glowI: 1.1 } : { tint: 0xa39684 }).auto().obj);
+    g.add(new Model('ogre', r * 2.5, named ? { tint: 0xa89478, glow: 0xffc040, glowI: 0.15 } : { tint: 0xa39684 }).auto().obj);
     return g;
   }
   const body = part(g, GEO.sphere, toon(named ? 0xc98a52 : 0xa87850), 0, 0.95 * r, 0, 0.95 * r, 0.95 * r, 0.85 * r);
@@ -77,12 +78,15 @@ export function herb(): THREE.Group {
     const leaf = part(g, GEO.sphere, toon(i === 0 ? 0x4caf50 : 0x2e7d32), Math.cos(a) * 3, 7, Math.sin(a) * 3, 3.5, 8, 1.6);
     leaf.rotation.set(Math.sin(a) * 0.5, a, -Math.cos(a) * 0.5);
   }
-  part(g, GEO.sphereLo, glow(0xd8ffb0, 2.4), 0, 15, 0, 2.6, 2.6, 2.6);
-  const halo = new THREE.Mesh(GEO.disc, glow(0xb6ff8a, 1.2, 0.35));
-  halo.rotation.x = -Math.PI / 2;
-  halo.position.y = 0.8;
-  halo.scale.setScalar(16);
-  g.add(halo);
+  part(g, GEO.sphereLo, glow(0xf2ffe0, 2), 0, 15, 0, 1.6, 1.6, 1.6);
+  const bud = halo(0x9dff6a, 17);
+  bud.position.y = 15;
+  g.add(bud);
+  const pool = new THREE.Mesh(GEO.disc, glow(0xb6ff8a, 1.2, 0.22));
+  pool.rotation.x = -Math.PI / 2;
+  pool.position.y = 0.8;
+  pool.scale.setScalar(13);
+  g.add(pool);
   return g;
 }
 

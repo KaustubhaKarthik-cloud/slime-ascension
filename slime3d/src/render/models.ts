@@ -19,7 +19,6 @@ const FILES = {
   heroBody: 'hero/body.gltf',
   heroAnims: 'hero/anims.glb',
   hairParted: 'hero/Hair_SimpleParted.gltf',
-  hairLong: 'hero/Hair_Long.gltf',
   fitBody: 'hero/outfit/Body.gltf',
   fitArms: 'hero/outfit/Arms.gltf',
   fitLegs: 'hero/outfit/Legs.gltf',

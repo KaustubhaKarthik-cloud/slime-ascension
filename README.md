@@ -1,6 +1,8 @@
-# Slime to Demon Lord
+# Slime Ascension
 
 **Team T1 · Game Jam Hyderabad 2026 · Theme: SMALL BEGINNINGS**
+
+**Play it now: https://slime-ascension.hiyash04.workers.dev** (runs in the browser, nothing to install)
 
 You start as the weakest monster alive: a tiny slime in a sealed cave. Gulp monsters to steal their powers, wake the Old Dragon, name wild goblins who join you, grow a campfire into a town, and defend it from a human army as a True Demon Lord. It all starts with one herb.
 

@@ -1,6 +1,8 @@
-# Slime to Demon Lord
+# Slime Ascension
 
 **Team T1 · Game Jam Hyderabad 2026 · Theme: SMALL BEGINNINGS**
+
+**Play it now: https://slime-ascension.hiyash04.workers.dev** (runs in the browser, nothing to install)
 
 > Start as nothing. Eat to grow. End as a legend.
 
